@@ -100,8 +100,9 @@ override-dependencies = [
 
 exclude-newer = "1 week"
 [tool.uv.exclude-newer-package]
-typed-D3DShot = false # I own it
 avasam-python-xlib = false # I own it
+beslogic-ruff-config = false # I own it
+typed-D3DShot = false # I own it
 
 ###
 # Development channels
