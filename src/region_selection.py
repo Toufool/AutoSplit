@@ -28,6 +28,7 @@ from utils import (
 if sys.platform == "win32":
     import win32gui
 
+# TODO: Kalmat/PyWinCtl#118: Remove with the Linux workaround in get_top_window_at
 if sys.platform == "linux":
     from pywinbox import pointInBox
 
@@ -60,6 +61,8 @@ def get_top_window_at(x: int, y: int):
     if sys.platform == "linux":
         # 80ms was the minimum needed when tested in increments of 10ms on my Pop!_OS 22.04 VM
         QTest.qWait(80)
+        # TODO: Kalmat/PyWinCtl#118: Remove this return entirely
+        # pywinctl.getTopWindowAt is the same loop but over pywinctl.getAllWindows
         return next(
             (window for window in reversed(get_all_windows()) if pointInBox(x, y, window.box)),
             None,

@@ -182,6 +182,9 @@ def is_valid_hwnd(hwnd: int):
     return True
 
 
+# TODO: Kalmat/PyWinCtl#118: Once released, bump the PyWinCtl minimum and delete this block.
+# Use `pywinctl.getAllWindows` and `pywinctl.getWindowsWithTitle` instead
+# (its default `condition=Re.IS` is the same exact title match).
 if sys.platform == "linux":
 
     def get_all_windows():
