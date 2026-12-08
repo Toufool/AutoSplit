@@ -85,8 +85,7 @@ jobs:
       fail-fast: false
       # Pyright is version and platform sensible
       matrix:
-        # windows arm runner slower as long as opencv doesn't provide windows arm64 wheels
-        os: [windows-latest, ubuntu-24.04-arm]
+        os: [windows-11-arm, ubuntu-24.04-arm]
         python-version: ${{ fromJson(needs.Setup.outputs.python-versions) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -143,8 +142,9 @@ jobs:
           save-cache: ${{ !matrix.wine-compat }}
       # endregion
       - run: scripts/install.ps1 ${{ matrix.wine-compat }}
-      # Packages built from sdist (like OpenCV on Windows ARM64) leave their source and build tree
-      # in the uv cache (>1GB for OpenCV). Only the built wheel is needed to avoid a rebuild.
+      # Packages built from sdist leave their source and build tree in the uv cache
+      # (>1GB for OpenCV on Windows ARM64, before they provided wheels).
+      # Only the built wheel is needed to avoid a rebuild.
       # Not using setup-uv's prune-cache because it also drops pre-built wheels,
       # which we cache to reduce hits on PyPI. Requested in-between option: astral-sh/setup-uv#1109
       - name: Remove built sdists' sources from uv cache

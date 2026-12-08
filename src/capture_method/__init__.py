@@ -215,7 +215,7 @@ def _get_camera_info(index: int, device_name: str):
     # video_capture = cv2.VideoCapture(index)
     # video_capture.setExceptionMode(True)
     # try:
-    #     # https://docs.opencv.org/3.4/d4/d15/group__videoio__flags__base.html#ga023786be1ee68a9105bf2e48c700294d
+    #     # Possible backend values: https://docs.opencv.org/5.0/main_modules/videoio_flags_base.html#videocaptureapis
     #     backend = video_capture.getBackendName()  # STS_ASSERT
     #     video_capture.grab()  # STS_ERROR
     # except cv2.error as error:
