@@ -105,28 +105,36 @@ def _get_top_window_at(x: int, y: int):
 #         async_operation.completed = callback
 
 
-def select_region(autosplit: AutoSplit):
-    selection = SelectRegionWidget.wait_for_selection()
+def __select_captured_window(autosplit: AutoSplit, widget_type: type[BaseSelectWidget]):
+    """Let the user make a selection, and set the top window at its top-left as the captured one."""
+    selection = widget_type.wait_for_selection()
     if selection is None:
-        return  # No selection done
-
+        return None  # No selection done
     window = _get_top_window_at(selection["x"], selection["y"])
     if not window:
         error_messages.region()
-        return
+        return None
     hwnd = window.getHandle()
     window_text = window.title
     if not is_valid_hwnd(hwnd) or not window_text:
         error_messages.region()
-        return
+        return None
 
     autosplit.hwnd = hwnd
     autosplit.settings_dict["captured_window_title"] = window_text
     autosplit.capture_method.reinitialize()
+    return selection, window
+
+
+def select_region(autosplit: AutoSplit):
+    selected = __select_captured_window(autosplit, SelectRegionWidget)
+    if not selected:
+        return
+    selection, window = selected
 
     if sys.platform == "win32":
-        left_bounds, top_bounds, *_ = get_window_bounds(hwnd)
-        window_x, window_y, *_ = win32gui.GetWindowRect(hwnd)
+        left_bounds, top_bounds, *_ = get_window_bounds(autosplit.hwnd)
+        window_x, window_y, *_ = win32gui.GetWindowRect(autosplit.hwnd)
         offset_x = window_x + left_bounds
         offset_y = window_y + top_bounds
     else:
@@ -145,28 +153,15 @@ def select_region(autosplit: AutoSplit):
 
 
 def select_window(autosplit: AutoSplit):
-    selection = SelectWindowWidget.wait_for_selection()
-    if selection is None:
-        return  # No selection done
-
-    window = _get_top_window_at(selection["x"], selection["y"])
-    if not window:
-        error_messages.region()
+    selected = __select_captured_window(autosplit, SelectWindowWidget)
+    if not selected:
         return
-    hwnd = window.getHandle()
-    window_text = window.title
-    if not is_valid_hwnd(hwnd) or not window_text:
-        error_messages.region()
-        return
-
-    autosplit.hwnd = hwnd
-    autosplit.settings_dict["captured_window_title"] = window_text
-    autosplit.capture_method.reinitialize()
+    _, window = selected
 
     if sys.platform == "win32":
         # Exclude the borders and titlebar from the window selection. To only get the client area.
-        _, __, window_width, window_height = get_window_bounds(hwnd)
-        _, __, client_width, client_height = win32gui.GetClientRect(hwnd)
+        _, __, window_width, window_height = get_window_bounds(autosplit.hwnd)
+        _, __, client_width, client_height = win32gui.GetClientRect(autosplit.hwnd)
         border_width = ceil((window_width - client_width) / 2)
         titlebar_with_border_height = window_height - client_height - border_width
     else:
