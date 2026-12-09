@@ -73,6 +73,7 @@ Linux users, note that LiveSplit Desktop, with additional components, is only av
 
 - For many games, it will be difficult to find a split image for the last split of the run.
 - The window of the capture region cannot be minimized.
+- A region selection cannot span multiple monitors. Qt scales a window by a single monitor's display scaling, so a selection spanning monitors with different scaling can't be mapped back to the real screen coordinates.
 - Linux support has feature-parity but is less performant. We're [looking for contributors](../../issues?q=is%3Aissue+is%3Aopen+label%3A"help+wanted"+label%3ALinux+).
   - Incompatible with LiveSplitOne on Linux (see <https://github.com/LiveSplit/LiveSplitOne/issues/1025>)
 - Antivirus false positives. Please read <https://github.com/pyinstaller/pyinstaller/blob/develop/.github/ISSUE_TEMPLATE/antivirus.md>
