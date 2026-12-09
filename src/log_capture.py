@@ -33,9 +33,25 @@ EXCLUDED_SUBSTRINGS = (
     # False-positive: `keyboard` prints this on first import even when the user IS in the `input`
     # group. A proper check is already done and shown through `error_messages.linux_groups()`.
     "You must be in the 'input' group to access global events",
+    # Harmless: DirectWrite can't load bitmap fonts (ie: 8514oem at 120 DPI),
+    # so Qt falls back to the next font.
+    "DirectWrite: CreateFontFaceFromHDC() failed",
 )
 """Substrings of entries to hide from the log history because they would mislead users.
 These are still written to the real console: only the in-app log is filtered"""
+
+NOTICES: dict[str, str | None] = {
+    # The executable has the HIGHDPIAWARE compatibility flag, so Windows set its DPI awareness
+    # before Qt could. See `is_desktop_duplication_supported` for how older versions set it.
+    "SetProcessDpiAwarenessContext() failed": None,
+    "Qt's default DPI awareness context is": (
+        "AutoSplit: Windows forces legacy DPI scaling on this executable. To fix, right-click "
+        + "AutoSplit.exe > Properties > Compatibility > Change high DPI settings, "
+        + 'and uncheck "Override high DPI scaling behavior".'
+    ),
+}
+"""Substrings of stderr entries that are only informative: shown in the log history without the
+warning colour, and followed by a hint for the user, if any. Still written as-is to the console."""
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 """SGR (color/style) escape sequences. Python 3.13+ colourizes tracebacks; the real console renders
@@ -75,6 +91,12 @@ class LogEmitter(QtCore.QObject):
         # filters out blank lines (e.g. a lone "\n" write) and known-benign noise.
         if not text or any(excluded in text for excluded in EXCLUDED_SUBSTRINGS):
             return
+        for substring, hint in NOTICES.items():
+            if substring in text:
+                is_stderr = False
+                if hint:
+                    text = f"{text}\n{hint}"
+                break
         # Store paths relative to the working dir by stripping the working dir path
         text = text.replace(f"{os.getcwd()}{os.sep}", "")
         # Stamp at capture time (on the writing thread) so the time reflects when it was logged.
