@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import os
-import re
 import sys
 import warnings
 
@@ -90,9 +89,9 @@ import log_capture
 
 log_capture.install()
 
+import re
 import signal
 from collections.abc import Callable
-from copy import deepcopy
 from time import time
 from types import FunctionType
 from typing import TYPE_CHECKING, NoReturn, cast, override
@@ -138,7 +137,7 @@ from menu_bar import (
 )
 from region_selection import align_region, select_region, select_window
 from split_parser import BELOW_FLAG, DUMMY_FLAG, PAUSE_FLAG, parse_and_validate_images
-from user_profile import DEFAULT_PROFILE
+from user_profile import get_default_profile
 from utils import (
     ALPHA_CHANNEL_COUNT,
     AUTOSPLIT_VERSION,
@@ -203,7 +202,7 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         # Initialize a few attributes
         self.hwnd = 0
         """Window Handle used for Capture Region"""
-        self.last_saved_settings = deepcopy(DEFAULT_PROFILE)
+        self.last_saved_settings = get_default_profile()
         self.similarity = 0.0
         self.split_image_number = 0
         self.split_images_and_loop_number: list[tuple[AutoSplitImage, int]] = []

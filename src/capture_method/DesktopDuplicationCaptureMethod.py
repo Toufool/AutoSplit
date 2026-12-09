@@ -6,6 +6,7 @@ if sys.platform != "win32":
     raise OSError
 
 from _ctypes import COMError  # noqa: PLC2701 # comtypes is untyped
+from functools import cache
 from typing import TYPE_CHECKING, override
 
 import cv2
@@ -21,13 +22,20 @@ if TYPE_CHECKING:
     from AutoSplit import AutoSplit
 
 
-try:
-    # Test for laptop cross-GPU Desktop Duplication issue (ModuleNotFoundError or COMError)
-    d3dshot.create(capture_output="numpy")
-except ModuleNotFoundError, COMError:
-    IS_DESKTOP_DUPLICATION_SUPPORTED = False  # pyright: ignore[reportConstantRedefinition]
-else:
-    IS_DESKTOP_DUPLICATION_SUPPORTED = True
+@cache
+def is_desktop_duplication_supported():
+    """
+    Test for laptop cross-GPU Desktop Duplication issue (ModuleNotFoundError or COMError).
+
+    Only call once Qt has set the process' DPI awareness (after the `QApplication` is created).
+    Using Desktop Duplication from a DPI unaware process makes Windows permanently flag the
+    executable as HIGHDPIAWARE in AppCompatFlags, which prevents Qt from setting its own.
+    """
+    try:
+        d3dshot.create(capture_output="numpy")
+    except ModuleNotFoundError, COMError:
+        return False
+    return True
 
 
 class DesktopDuplicationCaptureMethod(BitBltCaptureMethod):
