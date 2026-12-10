@@ -213,12 +213,7 @@ def __load_settings_from_file(autosplit: AutoSplit, load_settings_file_path: str
     )
     if autosplit.settings_dict["capture_method"] != CaptureMethodEnum.VIDEO_CAPTURE_DEVICE:
         autosplit.capture_method.recover_window(autosplit.settings_dict["captured_window_title"])
-    if not autosplit.capture_method.check_selected_region_exists():
-        autosplit.live_image.setText(
-            "Reload settings after opening"
-            + f"\n{autosplit.settings_dict['captured_window_title']!r}"
-            + "\nto automatically load Capture Region"
-        )
+    # If recovery failed, the live image timer shows how to load the Capture Region
 
     if settings_widget_was_open:
         open_settings(autosplit)

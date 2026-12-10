@@ -470,25 +470,47 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
     ):
         # HACK: Since this is also called in __get_capture_for_comparison,
         # we don't need to update anything if the app is running
+        # TODO: Toufool/AutoSplit#219: With capture on its own thread notifying observers,
+        # this becomes the single "new frame / capture status" handler: drop `called_from_timer`.
         if called_from_timer:
             if self.is_running or self.start_image:
                 return
             capture = self.capture_method.get_frame()
 
+        is_video_capture_device = (
+            self.settings_dict["capture_method"] == CaptureMethodEnum.VIDEO_CAPTURE_DEVICE
+        )
+
         # Update title from target window or Capture Device name
         capture_region_window_label = (
             self.settings_dict["capture_device_name"]
-            if self.settings_dict["capture_method"] == CaptureMethodEnum.VIDEO_CAPTURE_DEVICE
+            if is_video_capture_device
             else self.settings_dict["captured_window_title"]
         )
         self.capture_region_window_label.setText(capture_region_window_label)
 
-        # Simply clear if "live capture region" setting is off
-        if not (self.settings_dict["live_capture_region"] and capture_region_window_label):
-            self.live_image.clear()
-        # Set live image in UI
-        else:
+        # The Capture Region should never be empty, always explain why there's no image.
+        if not capture_region_window_label:
+            self.live_image.setText(
+                "No capture device selected" if is_video_capture_device else "No window selected"
+            )
+        elif not self.settings_dict["live_capture_region"]:
+            self.live_image.setText("Live Capture Region preview disabled")
+        elif is_valid_image(capture):
             set_preview_image(self.live_image, capture)
+        # Idle: no recovery is attempted outside comparisons.
+        # TODO: Toufool/AutoSplit#219: Capture will recover regardless of comparisons,
+        # so idle can show the same recovery status as __get_capture_for_comparison:
+        # remove this branch.
+        elif called_from_timer:
+            self.live_image.setText(
+                "Waiting for capture device..."
+                if is_video_capture_device
+                else "Reload settings after opening"
+                + f"\n{capture_region_window_label!r}"
+                + "\nto automatically load Capture Region"
+            )
+        # Else running: keep the recovery status set by __get_capture_for_comparison
 
     def __reload_images(self):
         """
