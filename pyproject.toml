@@ -12,14 +12,7 @@ dependencies = [
   "pyinstaller >=6.21.0", # Python 3.15 support
   "tomli-w >=1.1.0", # Typing fixes
 
-  # v4.13: glibc 2.28 wheels (for aarch); v5 restored sdist
-  "opencv-contrib-python-headless >=5.0; sys_platform != 'win32' or platform_machine != 'ARM64'",
-  # Windows ARM64 has no opencv wheel (any version) so it source-builds the sdist.
-  # v5 sdist fails to build there (opencv-python setup.py expects an ffmpeg dll that isn't
-  # provided for win-arm64). Pin to the last 4.x that builds until win-arm64 wheels ship:
-  # https://github.com/opencv/opencv-python/pull/1143
-  # https://github.com/opencv/opencv-python/issues/1092
-  "opencv-contrib-python-headless ==4.11.*; sys_platform == 'win32' and platform_machine == 'ARM64'",
+  "opencv-contrib-python-headless >=5.1.0.95", # Windows ARM64 wheels
 
   # When needed, PySide6 dev builds can be found at https://download.qt.io/snapshots/ci/pyside/dev?C=M;O=D
   "PySide6-Essentials >=6.9.0", # Windows ARM64 support
@@ -58,8 +51,9 @@ dev = [
   { include-group = "formatters" },
   #
   # Types
-  "types-PyAutoGUI",
-  "types-keyboard",
+  # 20261122 uses `_typeshed.FloatInt`, not yet known by pyright
+  "types-PyAutoGUI <0.9.3.20261122",
+  "types-keyboard <0.13.2.20261122",
   "types-pyinstaller >=6.21.0.20260616", # types to check for Splash screen support
   "types-pywin32 >=306.0.0.20240130; sys_platform == 'win32'",
   #

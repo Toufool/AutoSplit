@@ -7,7 +7,7 @@
 
 #### Split Image Folder
 
-- Supported image file types: PNG, JPEG, bitmaps, WebP, and [more](https://docs.opencv.org/4.8.0/d4/da8/group__imgcodecs.html#imread).
+- Supported image file types: PNG, JPEG, bitmaps, WebP, and [more](https://docs.opencv.org/5.0/main_modules/imgcodecs.html#imread).
 - Images can be any size and ratio.
 - Images are matched in alphanumerical order.
   - Note that this can lead to discrepancies between the order of file as seen in your file browser and the order of Split Images in AutoSplit.
