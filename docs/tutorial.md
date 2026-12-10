@@ -300,4 +300,5 @@ See the [usage instructions](https://github.com/Toufool/LiveSplit.AutoSplitInteg
 AutoSplit accepts the following command-line flags:
 
 - `--auto-controlled` is reserved for timer integrations and is passed automatically when AutoSplit is started by LiveSplit. You should not need to set it manually.
+  - `--keyed-handshake` is also reserved for timer integrations. It makes AutoSplit announce its version and process ID as `version|...` and `pid|...` lines instead of the first two lines of output.
 - `--minimized` starts AutoSplit minimized to the taskbar, so it stays out of the way. Mainly intended for use with a timer integration.

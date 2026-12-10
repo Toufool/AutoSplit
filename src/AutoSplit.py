@@ -169,6 +169,7 @@ LOG_LOCATION_PREFIX_RE = re.compile(r"^\S+:\d+:\s+")
 class AutoSplit(QMainWindow, design.Ui_MainWindow):
     # Parse command line args
     is_auto_controlled = "--auto-controlled" in sys.argv
+    keyed_handshake = "--keyed-handshake" in sys.argv
     start_minimized = "--minimized" in sys.argv
 
     # Signals
@@ -256,8 +257,14 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             self.start_auto_splitter_button.setEnabled(False)
 
             # Send version and process ID to stdout
-            # THIS HAS TO BE THE FIRST TWO LINES SENT
-            print(f"{AUTOSPLIT_VERSION}\n{os.getpid()}", flush=True)
+            if self.keyed_handshake:
+                # Each line names its value, so order and other output don't matter
+                print(f"version|{AUTOSPLIT_VERSION}\npid|{os.getpid()}", flush=True)
+            else:
+                # Legacy handshake, for integrations that don't pass --keyed-handshake
+                # (LiveSplit.AutoSplitIntegration v1.8.3 and older).
+                # THIS HAS TO BE THE FIRST TWO LINES SENT
+                print(f"{AUTOSPLIT_VERSION}\n{os.getpid()}", flush=True)
 
             # Use and Start the thread that checks for updates from LiveSplit
             self.update_auto_control = AutoControlledThread(self)
