@@ -4,6 +4,7 @@ import sys
 from collections import OrderedDict
 from dataclasses import dataclass
 from enum import EnumMeta, StrEnum, auto, unique
+from functools import cache
 from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Never, TypedDict, cast, override
@@ -18,8 +19,8 @@ if sys.platform == "win32":
 
     from capture_method.BitBltCaptureMethod import BitBltCaptureMethod
     from capture_method.DesktopDuplicationCaptureMethod import (
-        IS_DESKTOP_DUPLICATION_SUPPORTED,
         DesktopDuplicationCaptureMethod,
+        is_desktop_duplication_supported,
     )
     from capture_method.ForceFullContentRenderingCaptureMethod import (
         ForceFullContentRenderingCaptureMethod,
@@ -124,23 +125,34 @@ class CaptureMethodDict(OrderedDict[CaptureMethodEnum, type[CaptureMethodBase]])
         return super().get(key, first(self.values()))
 
 
-CAPTURE_METHODS = CaptureMethodDict()
-if sys.platform == "win32":
-    # Windows Graphics Capture requires a minimum Windows Build
-    if IS_WGC_SUPPORTED:
-        CAPTURE_METHODS[CaptureMethodEnum.WINDOWS_GRAPHICS_CAPTURE] = WindowsGraphicsCaptureMethod
-    CAPTURE_METHODS[CaptureMethodEnum.BITBLT] = BitBltCaptureMethod
-    if IS_DESKTOP_DUPLICATION_SUPPORTED:
-        CAPTURE_METHODS[CaptureMethodEnum.DESKTOP_DUPLICATION] = DesktopDuplicationCaptureMethod
-    CAPTURE_METHODS[CaptureMethodEnum.PRINTWINDOW_RENDERFULLCONTENT] = (
-        ForceFullContentRenderingCaptureMethod
-    )
-elif sys.platform == "linux":
-    if HAS_X_DISPLAY:
-        CAPTURE_METHODS[CaptureMethodEnum.X11] = X11CaptureMethod
-    if IS_SCROT_SUPPORTED:
-        CAPTURE_METHODS[CaptureMethodEnum.SCROT] = ScrotCaptureMethod
-CAPTURE_METHODS[CaptureMethodEnum.VIDEO_CAPTURE_DEVICE] = VideoCaptureDeviceCaptureMethod
+@cache
+def get_available_capture_methods():
+    """
+    The capture methods available on this system, in display order.
+
+    Not built at import, as some support checks have side effects that must wait for the
+    `QApplication` (see `is_desktop_duplication_supported`).
+    """
+    capture_methods = CaptureMethodDict()
+    if sys.platform == "win32":
+        # Windows Graphics Capture requires a minimum Windows Build
+        if IS_WGC_SUPPORTED:
+            capture_methods[CaptureMethodEnum.WINDOWS_GRAPHICS_CAPTURE] = (
+                WindowsGraphicsCaptureMethod
+            )
+        capture_methods[CaptureMethodEnum.BITBLT] = BitBltCaptureMethod
+        if is_desktop_duplication_supported():
+            capture_methods[CaptureMethodEnum.DESKTOP_DUPLICATION] = DesktopDuplicationCaptureMethod
+        capture_methods[CaptureMethodEnum.PRINTWINDOW_RENDERFULLCONTENT] = (
+            ForceFullContentRenderingCaptureMethod
+        )
+    elif sys.platform == "linux":
+        if HAS_X_DISPLAY:
+            capture_methods[CaptureMethodEnum.X11] = X11CaptureMethod
+        if IS_SCROT_SUPPORTED:
+            capture_methods[CaptureMethodEnum.SCROT] = ScrotCaptureMethod
+    capture_methods[CaptureMethodEnum.VIDEO_CAPTURE_DEVICE] = VideoCaptureDeviceCaptureMethod
+    return capture_methods
 
 
 def change_capture_method(selected_capture_method: CaptureMethodEnum, autosplit: AutoSplit):
@@ -150,7 +162,9 @@ def change_capture_method(selected_capture_method: CaptureMethodEnum, autosplit:
     and update UI as needed.
     """
     autosplit.capture_method.close()
-    autosplit.capture_method = CAPTURE_METHODS.get(selected_capture_method)(autosplit)
+    autosplit.capture_method = get_available_capture_methods().get(selected_capture_method)(
+        autosplit
+    )
 
     disable_selection_buttons = selected_capture_method == CaptureMethodEnum.VIDEO_CAPTURE_DEVICE
     autosplit.select_region_button.setDisabled(disable_selection_buttons)

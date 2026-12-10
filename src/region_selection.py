@@ -28,7 +28,7 @@ from utils import (
 if sys.platform == "win32":
     import win32gui
 
-# TODO: Kalmat/PyWinCtl#118: Remove with the Linux workaround in get_top_window_at
+# TODO: Kalmat/PyWinCtl#118: Remove with the Linux workaround in _get_top_window_at
 if sys.platform == "linux":
     from pywinbox import pointInBox
 
@@ -42,7 +42,6 @@ if TYPE_CHECKING:
     if sys.platform == "linux":
         from Xlib.xobject.drawable import Window
 
-GNOME_DESKTOP_ICONS_EXTENSION = "@!0,0;BDHF"
 ALIGN_REGION_THRESHOLD = 0.9
 BORDER_WIDTH = 2
 IMREAD_EXT_FILTER = (
@@ -56,7 +55,7 @@ IMREAD_EXT_FILTER = (
 )
 
 
-def get_top_window_at(x: int, y: int):
+def _get_top_window_at(x: int, y: int):
     """Give QWidget time to disappear to avoid Xlib.error.BadDrawable on Linux."""
     if sys.platform == "linux":
         # 80ms was the minimum needed when tested in increments of 10ms on my Pop!_OS 22.04 VM
@@ -105,36 +104,36 @@ def get_top_window_at(x: int, y: int):
 #         async_operation.completed = callback
 
 
-def select_region(autosplit: AutoSplit):
-    # Create a screen selector widget
-    selector = SelectRegionWidget()
-
-    # Need to wait until the user has selected a region using the widget
-    # before moving on with selecting the window settings
-    while not selector.isHidden():
-        QTest.qWait(1)
-    selection = selector.selection
-    del selector
+def __select_captured_window(autosplit: AutoSplit, widget_type: type[BaseSelectWidget]):
+    """Let the user make a selection, and set the top window at its top-left as the captured one."""
+    selection = widget_type.wait_for_selection()
     if selection is None:
-        return  # No selection done
-
-    window = get_top_window_at(selection["x"], selection["y"])
+        return None  # No selection done
+    window = _get_top_window_at(selection["x"], selection["y"])
     if not window:
         error_messages.region()
-        return
+        return None
     hwnd = window.getHandle()
     window_text = window.title
     if not is_valid_hwnd(hwnd) or not window_text:
         error_messages.region()
-        return
+        return None
 
     autosplit.hwnd = hwnd
     autosplit.settings_dict["captured_window_title"] = window_text
     autosplit.capture_method.reinitialize()
+    return selection, window
+
+
+def select_region(autosplit: AutoSplit):
+    selected = __select_captured_window(autosplit, SelectRegionWidget)
+    if not selected:
+        return
+    selection, window = selected
 
     if sys.platform == "win32":
-        left_bounds, top_bounds, *_ = get_window_bounds(hwnd)
-        window_x, window_y, *_ = win32gui.GetWindowRect(hwnd)
+        left_bounds, top_bounds, *_ = get_window_bounds(autosplit.hwnd)
+        window_x, window_y, *_ = win32gui.GetWindowRect(autosplit.hwnd)
         offset_x = window_x + left_bounds
         offset_y = window_y + top_bounds
     else:
@@ -153,36 +152,15 @@ def select_region(autosplit: AutoSplit):
 
 
 def select_window(autosplit: AutoSplit):
-    # Create a screen selector widget
-    selector = SelectWindowWidget()
-
-    # Need to wait until the user has selected a region using the widget before moving on with
-    # selecting the window settings
-    while not selector.isHidden():
-        QTest.qWait(1)
-    selection = selector.selection
-    del selector
-    if selection is None:
-        return  # No selection done
-
-    window = get_top_window_at(selection["x"], selection["y"])
-    if not window:
-        error_messages.region()
+    selected = __select_captured_window(autosplit, SelectWindowWidget)
+    if not selected:
         return
-    hwnd = window.getHandle()
-    window_text = window.title
-    if not is_valid_hwnd(hwnd) or not window_text:
-        error_messages.region()
-        return
-
-    autosplit.hwnd = hwnd
-    autosplit.settings_dict["captured_window_title"] = window_text
-    autosplit.capture_method.reinitialize()
+    _, window = selected
 
     if sys.platform == "win32":
         # Exclude the borders and titlebar from the window selection. To only get the client area.
-        _, __, window_width, window_height = get_window_bounds(hwnd)
-        _, __, client_width, client_height = win32gui.GetClientRect(hwnd)
+        _, __, window_width, window_height = get_window_bounds(autosplit.hwnd)
+        _, __, client_width, client_height = win32gui.GetClientRect(autosplit.hwnd)
         border_width = ceil((window_width - client_width) / 2)
         titlebar_with_border_height = window_height - client_height - border_width
     else:
@@ -259,15 +237,17 @@ def align_region(autosplit: AutoSplit):
 
 
 def __set_region_values(autosplit: AutoSplit, x: int, y: int, width: int, height: int):
-    autosplit.settings_dict["capture_region"]["x"] = x
-    autosplit.settings_dict["capture_region"]["y"] = y
-    autosplit.settings_dict["capture_region"]["width"] = width
-    autosplit.settings_dict["capture_region"]["height"] = height
-
     autosplit.x_spinbox.setValue(x)
     autosplit.y_spinbox.setValue(y)
     autosplit.width_spinbox.setValue(width)
     autosplit.height_spinbox.setValue(height)
+
+    # Read back from the spin boxes, as they clamp to their range,
+    # and won't emit valueChanged if the clamped value didn't change.
+    autosplit.settings_dict["capture_region"]["x"] = autosplit.x_spinbox.value()
+    autosplit.settings_dict["capture_region"]["y"] = autosplit.y_spinbox.value()
+    autosplit.settings_dict["capture_region"]["width"] = autosplit.width_spinbox.value()
+    autosplit.settings_dict["capture_region"]["height"] = autosplit.height_spinbox.value()
 
 
 def __test_alignment(capture: MatLike, template: MatLike):
@@ -315,12 +295,38 @@ def __test_alignment(capture: MatLike, template: MatLike):
 class BaseSelectWidget(QtWidgets.QWidget):
     selection: Region | None = None
 
-    def __init__(self):
+    @classmethod
+    def wait_for_selection(cls):
+        """
+        Cover each screen with its own selection overlay, and wait for a selection on any of them.
+
+        A single overlay spanning the whole virtual desktop breaks with mixed DPI scaling:
+        Qt scales an entire window by a single screen's scale factor, so that overlay would
+        neither cover every screen, nor map back to the native coordinates used to find and
+        capture windows. https://github.com/Toufool/AutoSplit/issues/258
+        """
+        # Mirrored displays on X11 and XWayland can be reported as separate screens
+        # with the same geometry. Only cover them once, to not stack overlays.
+        screens = {
+            screen.geometry().getRect(): screen for screen in QtWidgets.QApplication.screens()
+        }
+        selectors = [cls(screen) for screen in screens.values()]
+        # Need to wait until the user has made a selection (or cancelled) on any of the screens
+        # before moving on with selecting the window settings
+        while not any(selector.isHidden() for selector in selectors):
+            QTest.qWait(1)
+        for selector in selectors:
+            selector.close()
+        return next(
+            (selector.selection for selector in selectors if selector.selection is not None),
+            None,
+        )
+
+    def __init__(self, screen: QtGui.QScreen):
         super().__init__()
-        # Pull the full monitors geometry covering all portions of the user's screen.
-        # Using QApplication to simplify multi-monitor setups, including negative coordinates,
-        # in a type-safe, cross-platform manner.
-        bounding_rect = QtWidgets.QApplication.primaryScreen().virtualGeometry()
+        # Cover a single screen, so the whole widget shares that screen's scale factor.
+        bounding_rect = screen.geometry()
+        self.setScreen(screen)
         self.setGeometry(bounding_rect)
         self.setFixedSize(bounding_rect.size())  # Prevent move/resizing on Linux
         self.setWindowFlags(
@@ -340,14 +346,28 @@ class BaseSelectWidget(QtWidgets.QWidget):
         if event.key() == QtCore.Qt.Key.Key_Escape:
             self.close()
 
+    def _to_native(self, position: QtCore.QPointF):
+        """
+        Convert a position relative to this widget, in device-independent pixels,
+        to native screen coordinates, as used by the OS's window and capture APIs.
+
+        Qt keeps a screen's top-left at its native coordinates
+        and only scales its size, which is what this widget covers.
+        """
+        origin = self.geometry().topLeft()
+        device_pixel_ratio = self.devicePixelRatio()
+        return (
+            origin.x() + round(position.x() * device_pixel_ratio),
+            origin.y() + round(position.y() * device_pixel_ratio),
+        )
+
 
 class SelectWindowWidget(BaseSelectWidget):
     """Widget to select a window and obtain its bounds."""
 
     @override
     def mouseReleaseEvent(self, event: QtGui.QMouseEvent):
-        x = int(event.position().x()) + self.geometry().x()
-        y = int(event.position().y()) + self.geometry().y()
+        x, y = self._to_native(event.position())
         self.selection = Region(x=x, y=y, width=0, height=0)
         self.close()
 
@@ -358,12 +378,12 @@ class SelectRegionWidget(BaseSelectWidget):
     Originated from https://github.com/harupy/snipping-tool .
     """
 
-    __begin = QtCore.QPoint()
-    __end = QtCore.QPoint()
+    __begin = QtCore.QPointF()
+    __end = QtCore.QPointF()
 
-    def __init__(self):
-        QtWidgets.QApplication.setOverrideCursor(QtGui.QCursor(QtCore.Qt.CursorShape.CrossCursor))
-        super().__init__()
+    def __init__(self, screen: QtGui.QScreen):
+        super().__init__(screen)
+        self.setCursor(QtCore.Qt.CursorShape.CrossCursor)
 
     @override
     def paintEvent(self, event: QtGui.QPaintEvent):
@@ -371,34 +391,45 @@ class SelectRegionWidget(BaseSelectWidget):
             qpainter = QtGui.QPainter(self)
             qpainter.setPen(QtGui.QPen(QtGui.QColor("red"), BORDER_WIDTH))
             qpainter.setBrush(QtGui.QColor("opaque"))
-            qpainter.drawRect(QtCore.QRect(self.__begin, self.__end))
+            qpainter.drawRect(QtCore.QRectF(self.__begin, self.__end))
+
+    def __clamp_to_screen(self, position: QtCore.QPointF):
+        """
+        Keep the selection on this widget's screen.
+        The mouse stays grabbed by this widget when dragging over to another screen,
+        but positions outside of it can't be mapped back with this screen's scale factor.
+        """
+        return QtCore.QPointF(
+            min(max(position.x(), 0), self.width()),
+            min(max(position.y(), 0), self.height()),
+        )
 
     @override
     def mousePressEvent(self, event: QtGui.QMouseEvent):
-        self.__begin = event.position().toPoint()
+        self.__begin = event.position()
         self.__end = self.__begin
         self.update()
 
     @override
     def mouseMoveEvent(self, event: QtGui.QMouseEvent):
-        self.__end = event.position().toPoint()
+        self.__end = self.__clamp_to_screen(event.position())
         self.update()
 
     @override
     def mouseReleaseEvent(self, event: QtGui.QMouseEvent):
+        self.__end = self.__clamp_to_screen(event.position())
         if self.__begin != self.__end:
-            # The coordinates are pulled relative to the top left of the set geometry,
-            # so the added virtual screen offsets convert them back to the virtual
-            # screen coordinates
-            left = min(self.__begin.x(), self.__end.x()) + self.geometry().x()
-            top = min(self.__begin.y(), self.__end.y()) + self.geometry().y()
-            right = max(self.__begin.x(), self.__end.x()) + self.geometry().x()
-            bottom = max(self.__begin.y(), self.__end.y()) + self.geometry().y()
-
+            left, top = self._to_native(
+                QtCore.QPointF(
+                    min(self.__begin.x(), self.__end.x()),
+                    min(self.__begin.y(), self.__end.y()),
+                )
+            )
+            right, bottom = self._to_native(
+                QtCore.QPointF(
+                    max(self.__begin.x(), self.__end.x()),
+                    max(self.__begin.y(), self.__end.y()),
+                )
+            )
             self.selection = Region(x=left, y=top, width=right - left, height=bottom - top)
             self.close()
-
-    @override
-    def close(self):
-        QtWidgets.QApplication.setOverrideCursor(QtGui.QCursor(QtCore.Qt.CursorShape.ArrowCursor))
-        return super().close()

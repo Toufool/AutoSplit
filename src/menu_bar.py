@@ -17,11 +17,11 @@ from PySide6.QtWidgets import QFileDialog
 import error_messages
 import user_profile
 from capture_method import (
-    CAPTURE_METHODS,
     CameraInfo,
     CaptureMethodEnum,
     change_capture_method,
     get_all_video_capture_devices,
+    get_available_capture_methods,
 )
 from gen import about, design, settings as settings_ui, update_checker
 from hotkeys import HOTKEYS, HOTKEYS_WHEN_AUTOCONTROLLED, CommandStr, set_hotkey
@@ -190,7 +190,7 @@ class __SettingsWidget(QtWidgets.QWidget, settings_ui.Ui_SettingsWidget):
 
         # region Build the Capture method combobox  # fmt: skip
 
-        capture_method_values = CAPTURE_METHODS.values()
+        capture_method_values = get_available_capture_methods().values()
         self.__set_all_capture_devices()
 
         # TODO: Word-wrapping works, but there's lots of extra padding to the right.
@@ -267,7 +267,7 @@ class __SettingsWidget(QtWidgets.QWidget, settings_ui.Ui_SettingsWidget):
             self.capture_device_combobox.setCurrentIndex(-1)
 
     def __capture_method_changed(self):
-        selected_capture_method = CAPTURE_METHODS.get_method_by_index(
+        selected_capture_method = get_available_capture_methods().get_method_by_index(
             self.capture_method_combobox.currentIndex()
         )
         self.__enable_capture_device_if_its_selected_method(selected_capture_method)
@@ -380,7 +380,9 @@ class __SettingsWidget(QtWidgets.QWidget, settings_ui.Ui_SettingsWidget):
             self._autosplit_ref.settings_dict["display_pause_timer"]
         )
         self.capture_method_combobox.setCurrentIndex(
-            CAPTURE_METHODS.get_index(self._autosplit_ref.settings_dict["capture_method"])
+            get_available_capture_methods().get_index(
+                self._autosplit_ref.settings_dict["capture_method"]
+            )
         )
         # No self.capture_device_combobox.setCurrentIndex
         # It'll set itself asynchronously in self.__set_all_capture_devices()
@@ -496,7 +498,7 @@ def get_default_settings_from_ui(autosplit: AutoSplit):
         "fps_limit": default_settings_dialog.fps_limit_spinbox.value(),
         "live_capture_region": default_settings_dialog.live_capture_region_checkbox.isChecked(),
         "display_pause_timer": default_settings_dialog.display_pause_timer_checkbox.isChecked(),
-        "capture_method": CAPTURE_METHODS.get_method_by_index(
+        "capture_method": get_available_capture_methods().get_method_by_index(
             default_settings_dialog.capture_method_combobox.currentIndex()
         ),
         "capture_device_id": default_settings_dialog.capture_device_combobox.currentIndex(),

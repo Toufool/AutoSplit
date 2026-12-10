@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import os
-import re
 import sys
 import warnings
 
@@ -90,9 +89,9 @@ import log_capture
 
 log_capture.install()
 
+import re
 import signal
 from collections.abc import Callable
-from copy import deepcopy
 from time import time
 from types import FunctionType
 from typing import TYPE_CHECKING, NoReturn, cast, override
@@ -138,7 +137,7 @@ from menu_bar import (
 )
 from region_selection import align_region, select_region, select_window
 from split_parser import BELOW_FLAG, DUMMY_FLAG, PAUSE_FLAG, parse_and_validate_images
-from user_profile import DEFAULT_PROFILE
+from user_profile import get_default_profile
 from utils import (
     ALPHA_CHANNEL_COUNT,
     AUTOSPLIT_VERSION,
@@ -170,6 +169,7 @@ LOG_LOCATION_PREFIX_RE = re.compile(r"^\S+:\d+:\s+")
 class AutoSplit(QMainWindow, design.Ui_MainWindow):
     # Parse command line args
     is_auto_controlled = "--auto-controlled" in sys.argv
+    keyed_handshake = "--keyed-handshake" in sys.argv
     start_minimized = "--minimized" in sys.argv
 
     # Signals
@@ -203,7 +203,7 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         # Initialize a few attributes
         self.hwnd = 0
         """Window Handle used for Capture Region"""
-        self.last_saved_settings = deepcopy(DEFAULT_PROFILE)
+        self.last_saved_settings = get_default_profile()
         self.similarity = 0.0
         self.split_image_number = 0
         self.split_images_and_loop_number: list[tuple[AutoSplitImage, int]] = []
@@ -257,8 +257,14 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             self.start_auto_splitter_button.setEnabled(False)
 
             # Send version and process ID to stdout
-            # THIS HAS TO BE THE FIRST TWO LINES SENT
-            print(f"{AUTOSPLIT_VERSION}\n{os.getpid()}", flush=True)
+            if self.keyed_handshake:
+                # Each line names its value, so order and other output don't matter
+                print(f"version|{AUTOSPLIT_VERSION}\npid|{os.getpid()}", flush=True)
+            else:
+                # Legacy handshake, for integrations that don't pass --keyed-handshake
+                # (LiveSplit.AutoSplitIntegration v1.8.3 and older).
+                # THIS HAS TO BE THE FIRST TWO LINES SENT
+                print(f"{AUTOSPLIT_VERSION}\n{os.getpid()}", flush=True)
 
             # Use and Start the thread that checks for updates from LiveSplit
             self.update_auto_control = AutoControlledThread(self)
@@ -471,25 +477,47 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
     ):
         # HACK: Since this is also called in __get_capture_for_comparison,
         # we don't need to update anything if the app is running
+        # TODO: Toufool/AutoSplit#219: With capture on its own thread notifying observers,
+        # this becomes the single "new frame / capture status" handler: drop `called_from_timer`.
         if called_from_timer:
             if self.is_running or self.start_image:
                 return
             capture = self.capture_method.get_frame()
 
+        is_video_capture_device = (
+            self.settings_dict["capture_method"] == CaptureMethodEnum.VIDEO_CAPTURE_DEVICE
+        )
+
         # Update title from target window or Capture Device name
         capture_region_window_label = (
             self.settings_dict["capture_device_name"]
-            if self.settings_dict["capture_method"] == CaptureMethodEnum.VIDEO_CAPTURE_DEVICE
+            if is_video_capture_device
             else self.settings_dict["captured_window_title"]
         )
         self.capture_region_window_label.setText(capture_region_window_label)
 
-        # Simply clear if "live capture region" setting is off
-        if not (self.settings_dict["live_capture_region"] and capture_region_window_label):
-            self.live_image.clear()
-        # Set live image in UI
-        else:
+        # The Capture Region should never be empty, always explain why there's no image.
+        if not capture_region_window_label:
+            self.live_image.setText(
+                "No capture device selected" if is_video_capture_device else "No window selected"
+            )
+        elif not self.settings_dict["live_capture_region"]:
+            self.live_image.setText("Live Capture Region preview disabled")
+        elif is_valid_image(capture):
             set_preview_image(self.live_image, capture)
+        # Idle: no recovery is attempted outside comparisons.
+        # TODO: Toufool/AutoSplit#219: Capture will recover regardless of comparisons,
+        # so idle can show the same recovery status as __get_capture_for_comparison:
+        # remove this branch.
+        elif called_from_timer:
+            self.live_image.setText(
+                "Waiting for capture device..."
+                if is_video_capture_device
+                else "Reload settings after opening"
+                + f"\n{capture_region_window_label!r}"
+                + "\nto automatically load Capture Region"
+            )
+        # Else running: keep the recovery status set by __get_capture_for_comparison
 
     def __reload_images(self):
         """

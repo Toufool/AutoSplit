@@ -12,7 +12,12 @@ import tomli_w
 from PySide6 import QtCore, QtWidgets
 
 import error_messages
-from capture_method import CAPTURE_METHODS, CaptureMethodEnum, Region, change_capture_method
+from capture_method import (
+    CaptureMethodEnum,
+    Region,
+    change_capture_method,
+    get_available_capture_methods,
+)
 from hotkeys import HOTKEYS, CommandStr, is_valid_hotkey_name, remove_all_hotkeys, set_hotkey
 from menu_bar import open_settings
 from utils import auto_split_directory, is_network_path
@@ -57,34 +62,40 @@ class UserProfileDict(TypedDict):
         return super().copy()  # pyright: ignore[reportGeneralTypeIssues]
 
 
-DEFAULT_PROFILE = UserProfileDict(
-    split_hotkey="",
-    reset_hotkey="",
-    undo_split_hotkey="",
-    skip_split_hotkey="",
-    pause_hotkey="",
-    screenshot_hotkey="",
-    toggle_auto_reset_image_hotkey="",
-    fps_limit=60,
-    live_capture_region=True,
-    display_pause_timer=True,
-    capture_method=CAPTURE_METHODS.get_method_by_index(0),
-    capture_device_id=0,
-    capture_device_name="",
-    default_comparison_method=0,
-    default_similarity_threshold=0.95,
-    default_delay_time=0,
-    default_pause_time=10,
-    loop_splits=False,
-    start_also_resets=False,
-    enable_auto_reset=True,
-    split_image_directory="",
-    screenshot_directory="",
-    open_screenshot=True,
-    screenshot_on=[],
-    captured_window_title="",
-    capture_region=Region(x=0, y=0, width=1, height=1),
-)
+def get_default_profile() -> UserProfileDict:
+    """
+    A new profile with default settings.
+    Not a constant, as the default capture method can only be known once the `QApplication` exists
+    (see `get_available_capture_methods`).
+    """
+    return UserProfileDict(
+        split_hotkey="",
+        reset_hotkey="",
+        undo_split_hotkey="",
+        skip_split_hotkey="",
+        pause_hotkey="",
+        screenshot_hotkey="",
+        toggle_auto_reset_image_hotkey="",
+        fps_limit=60,
+        live_capture_region=True,
+        display_pause_timer=True,
+        capture_method=get_available_capture_methods().get_method_by_index(0),
+        capture_device_id=0,
+        capture_device_name="",
+        default_comparison_method=0,
+        default_similarity_threshold=0.95,
+        default_delay_time=0,
+        default_pause_time=10,
+        loop_splits=False,
+        start_also_resets=False,
+        enable_auto_reset=True,
+        split_image_directory="",
+        screenshot_directory="",
+        open_screenshot=True,
+        screenshot_on=[],
+        captured_window_title="",
+        capture_region=Region(x=0, y=0, width=1, height=1),
+    )
 
 
 def have_settings_changed(autosplit: AutoSplit):
@@ -158,7 +169,7 @@ def __load_settings_from_file(autosplit: AutoSplit, load_settings_file_path: str
             # Casting here just so we can build an actual UserProfileDict once we're done validating
             # Fallback to default settings if some are missing from the file.
             # This happens when new settings are added.
-            loaded_settings = DEFAULT_PROFILE | cast("UserProfileDict", tomllib.load(file))
+            loaded_settings = get_default_profile() | cast("UserProfileDict", tomllib.load(file))
 
         # TODO: Data Validation / fallbacks ?
         loaded_settings["screenshot_on"] = list(set(loaded_settings["screenshot_on"]))
@@ -202,12 +213,7 @@ def __load_settings_from_file(autosplit: AutoSplit, load_settings_file_path: str
     )
     if autosplit.settings_dict["capture_method"] != CaptureMethodEnum.VIDEO_CAPTURE_DEVICE:
         autosplit.capture_method.recover_window(autosplit.settings_dict["captured_window_title"])
-    if not autosplit.capture_method.check_selected_region_exists():
-        autosplit.live_image.setText(
-            "Reload settings after opening"
-            + f"\n{autosplit.settings_dict['captured_window_title']!r}"
-            + "\nto automatically load Capture Region"
-        )
+    # If recovery failed, the live image timer shows how to load the Capture Region
 
     if settings_widget_was_open:
         open_settings(autosplit)
@@ -249,7 +255,7 @@ def load_settings_on_open(autosplit: AutoSplit):
     elif len(settings_files) > 1:
         error = error_messages.too_many_settings_files_on_open
     if error:
-        change_capture_method(CAPTURE_METHODS.get_method_by_index(0), autosplit)
+        change_capture_method(get_available_capture_methods().get_method_by_index(0), autosplit)
         error()
         return
 

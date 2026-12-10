@@ -11,8 +11,8 @@ copy of each line is emitted on top.
 from __future__ import annotations
 
 import atexit
-import codecs
 import io
+import locale
 import os
 import re
 import sys
@@ -33,9 +33,25 @@ EXCLUDED_SUBSTRINGS = (
     # False-positive: `keyboard` prints this on first import even when the user IS in the `input`
     # group. A proper check is already done and shown through `error_messages.linux_groups()`.
     "You must be in the 'input' group to access global events",
+    # Harmless: DirectWrite can't load bitmap fonts (ie: 8514oem at 120 DPI),
+    # so Qt falls back to the next font.
+    "DirectWrite: CreateFontFaceFromHDC() failed",
 )
 """Substrings of entries to hide from the log history because they would mislead users.
 These are still written to the real console: only the in-app log is filtered"""
+
+NOTICES: dict[str, str | None] = {
+    # The executable has the HIGHDPIAWARE compatibility flag, so Windows set its DPI awareness
+    # before Qt could. See `is_desktop_duplication_supported` for how older versions set it.
+    "SetProcessDpiAwarenessContext() failed": None,
+    "Qt's default DPI awareness context is": (
+        "AutoSplit: Windows forces legacy DPI scaling on this executable. To fix, right-click "
+        + "AutoSplit.exe > Properties > Compatibility > Change high DPI settings, "
+        + 'and uncheck "Override high DPI scaling behavior".'
+    ),
+}
+"""Substrings of stderr entries that are only informative: shown in the log history without the
+warning colour, and followed by a hint for the user, if any. Still written as-is to the console."""
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 """SGR (color/style) escape sequences. Python 3.13+ colourizes tracebacks; the real console renders
@@ -48,6 +64,9 @@ NATIVE_READ_SIZE = 2**12
 NATIVE_DRAIN_TIMEOUT = 1
 """Max seconds to wait at exit for the native stderr pipe to drain. Only reached when another
 process (ie: a child that inherited the stderr descriptor) still holds the pipe open."""
+NATIVE_FALLBACK_ENCODING = locale.getencoding()
+"""For native stderr lines that aren't UTF-8. On Windows, the ANSI code page Qt writes in.
+Unaffected by Python's UTF-8 mode (PEP 686), unlike `locale.getpreferredencoding`."""
 
 LogLine = tuple[str, str, bool]
 """A logged line: `(timestamp, text, is_stderr)`. `is_stderr` marks warnings/errors."""
@@ -72,6 +91,12 @@ class LogEmitter(QtCore.QObject):
         # filters out blank lines (e.g. a lone "\n" write) and known-benign noise.
         if not text or any(excluded in text for excluded in EXCLUDED_SUBSTRINGS):
             return
+        for substring, hint in NOTICES.items():
+            if substring in text:
+                is_stderr = False
+                if hint:
+                    text = f"{text}\n{hint}"
+                break
         # Store paths relative to the working dir by stripping the working dir path
         text = text.replace(f"{os.getcwd()}{os.sep}", "")
         # Stamp at capture time (on the writing thread) so the time reflects when it was logged.
@@ -134,24 +159,36 @@ class _TeeStream:
         return getattr(real, name)
 
 
-def _forward_native_stderr(read_fd: int, original_fd: int | None, encoding: str):
+def _decode_native_line(line: bytes):
+    """
+    Native libraries don't agree on an encoding: some write UTF-8, others write in the locale's
+    (ie: Qt on Windows, or C library messages under a non-UTF-8 Linux locale).
+    Legacy encodings are very unlikely to also be valid UTF-8, so try that first.
+    """
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:
+        return line.decode(NATIVE_FALLBACK_ENCODING, errors="replace")
+
+
+def _forward_native_stderr(read_fd: int, original_fd: int | None):
     """
     Reader loop for `_capture_native_stderr`. Forwards raw bytes to the original stderr (if any)
     and emits each completed line. Native output has no notion of a single `write`, so unlike
     `_TeeStream`, every line is its own entry.
     """
-    decoder = codecs.getincrementaldecoder(encoding)(errors="replace")
-    partial = ""
+    # Split into lines before decoding, since the encoding is guessed per line.
+    # Safe for multibyte code pages too, as none of them use the newline byte in a character.
+    partial = b""
     while chunk := os.read(read_fd, NATIVE_READ_SIZE):
         if original_fd is not None:
             try:
                 os.write(original_fd, chunk)
             except OSError:
                 original_fd = None
-        partial += decoder.decode(chunk)
-        *lines, partial = partial.split("\n")
+        *lines, partial = (partial + chunk).split(b"\n")
         for line in lines:
-            LOG_EMITTER.emit_line(line.rstrip("\r"), is_stderr=True)
+            LOG_EMITTER.emit_line(_decode_native_line(line).rstrip("\r"), is_stderr=True)
 
 
 def _capture_native_stderr():
@@ -168,7 +205,6 @@ def _capture_native_stderr():
         # Frozen `--noconsole` builds on Windows have no valid stderr descriptor to forward to
         original_fd = None
 
-    encoding = getattr(sys.stderr, "encoding", None) or "utf-8"
     if sys.stderr is not None:
         sys.stderr.flush()
     read_fd, write_fd = os.pipe()
@@ -190,7 +226,7 @@ def _capture_native_stderr():
 
     reader = threading.Thread(
         target=_forward_native_stderr,
-        args=(read_fd, original_fd, encoding),
+        args=(read_fd, original_fd),
         name="NativeStderrCapture",
         daemon=True,
     )

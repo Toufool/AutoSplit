@@ -30,6 +30,7 @@
       "program": "src/AutoSplit.py",
       "args": [
         "--auto-controlled",
+        "--keyed-handshake",
       ],
       "console": "integratedTerminal",
       "justMyCode": true,
