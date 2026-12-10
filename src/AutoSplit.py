@@ -104,7 +104,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
     QFileDialog,
-    QLabel,
     QMainWindow,
     QMessageBox,
     QVBoxLayout,
@@ -135,6 +134,7 @@ from menu_bar import (
     open_update_checker,
     view_help,
 )
+from preview_label import PREVIEW_ASPECT_RATIO, PreviewLabel
 from region_selection import align_region, select_region, select_window
 from split_parser import BELOW_FLAG, DUMMY_FLAG, PAUSE_FLAG, parse_and_validate_images
 from user_profile import get_default_profile
@@ -151,6 +151,11 @@ from utils import (
     list_processes,
     open_file,
 )
+from window_aspect_ratio import (
+    NativeEventType,
+    constrain_windows_sizing,
+    set_x11_aspect_ratio_hints,
+)
 
 # ruff: enable[E402]
 
@@ -158,6 +163,10 @@ if TYPE_CHECKING:
     from cv2.typing import MatLike
 
 CHECK_FPS_ITERATIONS = 10
+SNAP_WINDOW_SIZE_DELAY = 300
+"""Milliseconds without resizing before the window snaps to its previews' aspect ratio."""
+SNAP_WINDOW_SIZE_TOLERANCE = 1
+"""Pixels"""
 
 LOG_STDERR_COLOR = QtGui.QColor("#c0392b")
 """Color for log lines that came from stderr (warnings, errors, tracebacks).
@@ -240,6 +249,13 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             f"AutoSplit v{AUTOSPLIT_VERSION}"
             + (" (externally controlled)" if self.is_auto_controlled else "")
         )
+        # Created before anything resizes the window. Snaps the window to its previews' aspect
+        # ratio once resizing settled: snapping during an interactive resize fights the window
+        # manager.
+        self._snap_window_size_timer = QtCore.QTimer(self)
+        self._snap_window_size_timer.setSingleShot(True)
+        self._snap_window_size_timer.setInterval(SNAP_WINDOW_SIZE_DELAY)
+        self._snap_window_size_timer.timeout.connect(self._snap_window_size)
         self._setup_log_footer()
 
         # Hotkeys need to be initialized to be passed as thread arguments in hotkeys.py
@@ -309,7 +325,9 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         self.main_splitter.setStretchFactor(0, 0)
         self.main_splitter.setStretchFactor(1, 1)
         self.main_splitter.setStretchFactor(2, 1)
-        self._layout_is_portrait = False
+        # The splitter sizes a non-stretching panel by its size hint, even past its maximum width,
+        # leaving a gap next to the left panel once the window grows. Start it at its maximum.
+        self.main_splitter.setSizes([self.left_panel.maximumWidth(), 1, 1])
         if user_profile.QT_SETTINGS.value("layout_is_portrait", False, type=bool):
             self.toggle_layout()
         else:
@@ -349,8 +367,8 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             self.showMinimized()
         else:
             self.show()
-        # Lock the window to a fixed, content-fitting size (non-resizable).
-        QtCore.QTimer.singleShot(0, self._shrink_window_to_fit)
+        # Start at this orientation's saved size, or the smallest size that fits the content.
+        QtCore.QTimer.singleShot(0, lambda: self._fit_window_to_content(self._saved_window_size()))
 
         # https://pyinstaller.org/en/stable/advanced-topics.html#module-pyi_splash
         # doc implies calling `pyi_splash.is_alive()` should return false should be enough, but in
@@ -408,11 +426,14 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         )
 
     def _set_log_panel_visible(self, show: bool):  # noqa: FBT001 # boolean value setter, not an arbitrary flag
-        self.log_dock.setVisible(show)
-        # The dock lives outside the central widget (a bottom dock area), so showing it grows the
-        # window downward without shifting content. Refit to the new content in whatever orientation
-        # the window currently has, sharing the layout-toggle's sizing path (fixed, non-resizable).
-        self._shrink_window_to_fit()
+        if show != self.log_dock.isVisibleTo(self):
+            dock_height = self.log_dock.sizeHint().height()
+            self.log_dock.setVisible(show)
+            # The dock lives outside the central widget (a bottom dock area). Grow or shrink the
+            # window by the dock's height, so the rest of the content keeps its current size.
+            self._fit_window_to_content(
+                self.size() + QtCore.QSize(0, dock_height if show else -dock_height)
+            )
         self._refresh_log_footer()  # Flip the chevron to match the new state.
 
     def _toggle_log_panel(self):
@@ -1209,6 +1230,7 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             self.image_loop_value_label.setText(f"{loop_tuple[1]}/{loop_tuple[0].loops}")
 
     def toggle_layout(self) -> None:
+        self._save_window_size()
         self._layout_is_portrait = not self._layout_is_portrait
 
         if self._layout_is_portrait:  # Landscape --> portrait
@@ -1216,15 +1238,21 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             right_layout.insertWidget(0, self.capture_region_label)
             right_layout.insertWidget(1, self.capture_region_window_label)
             right_layout.insertWidget(2, self.live_image)
-            right_layout.insertWidget(3, self.similarity_viewer_groupbox)
+            right_layout.insertWidget(
+                3, self.similarity_viewer_groupbox, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter
+            )
             cast("QVBoxLayout", self.left_panel.layout()).addWidget(self.split_controls_panel)
         else:  # Portrait --> landscape
             center_layout = cast("QVBoxLayout", self.center_panel.layout())
             center_layout.insertWidget(0, self.capture_region_label)
             center_layout.insertWidget(1, self.capture_region_window_label)
             center_layout.insertWidget(2, self.live_image)
-            center_layout.insertWidget(3, self.similarity_viewer_groupbox)
-            cast("QVBoxLayout", self.right_panel.layout()).addWidget(self.split_controls_panel)
+            center_layout.insertWidget(
+                3, self.similarity_viewer_groupbox, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter
+            )
+            # Before the bottom spacer
+            right_layout = cast("QVBoxLayout", self.right_panel.layout())
+            right_layout.insertWidget(right_layout.count() - 1, self.split_controls_panel)
         self.center_panel.setVisible(not self._layout_is_portrait)
         self._apply_split_controls_layout()
         self.action_toggle_layout.setText(
@@ -1233,17 +1261,182 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             else "Toggle Layout to Portrait"
         )
         user_profile.QT_SETTINGS.setValue("layout_is_portrait", self._layout_is_portrait)
-        # The window keeps its old geometry after re-layout, leaving blank space.
-        # Shrink it back to fit; deferred because the panel/splitter size hints
+        # The window keeps its old geometry after re-layout, which doesn't suit the new orientation.
+        # Restore this orientation's saved size; deferred because the panel/splitter size hints
         # only settle over the next couple of layout passes.
-        QtCore.QTimer.singleShot(0, self._shrink_window_to_fit)
+        QtCore.QTimer.singleShot(0, lambda: self._fit_window_to_content(self._saved_window_size()))
 
-    def _shrink_window_to_fit(self) -> None:
-        # setFixedSize both fits the window to its content and removes the
-        # user resize handles. Two passes: the panel/splitter size hints only
-        # settle over consecutive layout passes.
-        self.setFixedSize(self.sizeHint())
-        QtCore.QTimer.singleShot(0, lambda: self.setFixedSize(self.sizeHint()))
+    def _is_maximized_or_fullscreen(self):
+        return bool(
+            self.windowState()
+            & (QtCore.Qt.WindowState.WindowMaximized | QtCore.Qt.WindowState.WindowFullScreen)
+        )
+
+    def _window_size_setting_key(self):
+        return "window_size_portrait" if self._layout_is_portrait else "window_size_landscape"
+
+    def _save_window_size(self):
+        """
+        Save the window size for the current orientation, without the log panel's height,
+        since the panel's visibility is restored on its own.
+        """
+        # Not yet shown (ie: restoring the orientation on startup): the size isn't the user's.
+        # Maximized or fullscreen: keep the size to restore to.
+        if not self.isVisible() or self._is_maximized_or_fullscreen():
+            return
+        size = self.size()
+        if self.log_dock.isVisibleTo(self):
+            size -= QtCore.QSize(0, self.log_dock.height())
+        user_profile.QT_SETTINGS.setValue(self._window_size_setting_key(), size)
+
+    def _saved_window_size(self):
+        """The saved window size for the current orientation, with the log panel's height."""
+        size = user_profile.QT_SETTINGS.value(self._window_size_setting_key())
+        if not isinstance(size, QtCore.QSize):
+            return None
+        if self.log_dock.isVisibleTo(self):
+            size += QtCore.QSize(0, self.log_dock.sizeHint().height())
+        return size
+
+    _layout_is_portrait = False
+    _snapped_window_size: QtCore.QSize | None = None
+    """Last size the window was snapped to, to tell which edge the user resized since."""
+
+    def _preview_grid(self):
+        """Previews (columns, rows): side by side in landscape, stacked in portrait."""
+        return (1, 2) if self._layout_is_portrait else (2, 1)
+
+    def _window_size_for_previews(
+        self, size: QtCore.QSize, follow: QtCore.Qt.Orientation | None = None
+    ):
+        """
+        The window size closest to `size` where the previews fill their space, keeping their
+        aspect ratio, without empty space around them.
+        Following the width (`Horizontal`), the height (`Vertical`), or fitting within `size`.
+
+        The window's minimum size fits previews at their minimum size. Past that, the window only
+        grows by the previews growing.
+        """
+        minimum = self.minimumSizeHint()
+        columns, rows = self._preview_grid()
+        aspect_ratio = PREVIEW_ASPECT_RATIO.height() / PREVIEW_ASPECT_RATIO.width()
+        # How much wider each preview would be, following either side of `size`
+        width_growth = max(0, size.width() - minimum.width()) / columns
+        height_growth = max(0, size.height() - minimum.height()) / rows / aspect_ratio
+        if follow == QtCore.Qt.Orientation.Horizontal:
+            growth = width_growth
+        elif follow == QtCore.Qt.Orientation.Vertical:
+            growth = height_growth
+        else:
+            growth = min(width_growth, height_growth)
+        # Following one side can push the other off screen
+        screen = self.screen().availableGeometry().size() - (
+            self.frameGeometry().size() - self.size()
+        )
+        max_growth = min(
+            (screen.width() - minimum.width()) / columns,
+            (screen.height() - minimum.height()) / rows / aspect_ratio,
+        )
+        growth = round(max(0, min(growth, max_growth)))
+        return QtCore.QSize(
+            minimum.width() + growth * columns,
+            minimum.height() + round(growth * aspect_ratio) * rows,
+        )
+
+    @override
+    def resizeEvent(self, event: QtGui.QResizeEvent):
+        super().resizeEvent(event)
+        if self.isVisible():
+            self._snap_window_size_timer.start()
+
+    def _snap_window_size(self):
+        """
+        Once resizing settled: fallback for window managers that don't keep the aspect ratio
+        during the resize (see `_set_aspect_ratio_hints`), following the side the user resized
+        the most. Then lets the window manager keep the aspect ratio during the next resize.
+        """
+        if self._is_maximized_or_fullscreen():
+            # KWin would shrink the window back to the aspect ratio, out of the screen.
+            set_x11_aspect_ratio_hints(self, None)
+            return
+        follow = None
+        previous = self._snapped_window_size
+        if previous is not None:
+            columns, rows = self._preview_grid()
+            width_change = abs(self.width() - previous.width()) / columns
+            height_change = (
+                abs(self.height() - previous.height())
+                / rows
+                * PREVIEW_ASPECT_RATIO.width()
+                / PREVIEW_ASPECT_RATIO.height()
+            )
+            follow = (
+                QtCore.Qt.Orientation.Horizontal
+                if width_change >= height_change
+                else QtCore.Qt.Orientation.Vertical
+            )
+        size = self._window_size_for_previews(self.size(), follow)
+        self._snapped_window_size = size
+        if _differs_by_more_than_tolerance(size, self.size()):
+            self._resize_window(size)
+        else:
+            self._set_aspect_ratio_hints()
+
+    def _resize_window(self, size: QtCore.QSize):
+        """
+        Resize the window exactly to `size`. The aspect ratio hints are only set again once the
+        resize settled, so the window manager doesn't apply its own rounding, or stale hints.
+        """
+        set_x11_aspect_ratio_hints(self, None)
+        self.resize(size)
+        # Not just on resizeEvent: there's none if the size didn't change
+        self._snap_window_size_timer.start()
+
+    def _set_aspect_ratio_hints(self):
+        """Ask the window manager to keep the previews' aspect ratio during interactive resizes."""
+        columns, rows = self._preview_grid()
+        minimum_preview = self.live_image.minimumSize()
+        set_x11_aspect_ratio_hints(
+            self,
+            (
+                # What isn't previews
+                self.minimumSize()
+                - QtCore.QSize(minimum_preview.width() * columns, minimum_preview.height() * rows),
+                QtCore.QSize(
+                    PREVIEW_ASPECT_RATIO.width() * columns, PREVIEW_ASPECT_RATIO.height() * rows
+                ),
+            ),
+        )
+
+    @override
+    def nativeEvent(self, eventType: NativeEventType, message: int):
+        if constrain_windows_sizing(self, eventType, message, self._window_size_for_previews):
+            return True, 1
+        return super().nativeEvent(eventType, message)
+
+    def _fit_window_to_content(self, size: QtCore.QSize | None = None):
+        """
+        The content's minimum size hint is the smallest the window can be.
+        Resize to the largest size within `size` that keeps the previews' aspect ratio
+        (grown to that minimum if needed), or snap to the content when omitted.
+        """
+
+        def fit():
+            # Not sizeHint: QSplitter sums its children's size hints, even past their maximum size.
+            minimum = self.minimumSizeHint()
+            self.setMinimumSize(minimum)
+            # A maximized or fullscreen window keeps its geometry, only its minimum changes.
+            if self._is_maximized_or_fullscreen():
+                self._snap_window_size_timer.start()
+            else:
+                self._snapped_window_size = (
+                    minimum if size is None else self._window_size_for_previews(size)
+                )
+                self._resize_window(self._snapped_window_size)
+
+        # Two passes: the panel/splitter size hints only settle over consecutive layout passes.
+        fit()
+        QtCore.QTimer.singleShot(0, fit)
 
     def _apply_split_controls_layout(self) -> None:
         """Two columns in landscape; single stacked column in portrait (narrow panel)."""
@@ -1292,6 +1485,9 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         """Exit safely when closing the window."""
 
         def exit_program() -> NoReturn:
+            self._save_window_size()
+            # Exiting doesn't leave QSettings a chance to write on its own.
+            user_profile.QT_SETTINGS.sync()
             if self.update_auto_control:
                 # self.update_auto_control.terminate() hangs in PySide6
                 self.update_auto_control.quit()
@@ -1338,7 +1534,15 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         event.ignore()
 
 
-def set_preview_image(qlabel: QLabel, image: MatLike | None):
+def _differs_by_more_than_tolerance(size: QtCore.QSize, other: QtCore.QSize):
+    """The window manager may round the aspect ratio differently, don't fight it over a pixel."""
+    return (
+        abs(size.width() - other.width()) > SNAP_WINDOW_SIZE_TOLERANCE
+        or abs(size.height() - other.height()) > SNAP_WINDOW_SIZE_TOLERANCE
+    )
+
+
+def set_preview_image(qlabel: PreviewLabel, image: MatLike | None):
     if not is_valid_image(image):
         # Clear current pixmap if no image. But don't clear text
         if not qlabel.text():
@@ -1356,13 +1560,7 @@ def set_preview_image(qlabel: QLabel, image: MatLike | None):
             capture = np.ascontiguousarray(image)
 
         qimage = QtGui.QImage(capture.data, width, height, width * channels, image_format)
-        qlabel.setPixmap(
-            QtGui.QPixmap(qimage).scaled(
-                qlabel.size(),
-                QtCore.Qt.AspectRatioMode.IgnoreAspectRatio,
-                QtCore.Qt.TransformationMode.SmoothTransformation,
-            )
-        )
+        qlabel.set_source_pixmap(QtGui.QPixmap(qimage))
 
 
 def seconds_remaining_text(seconds: float):
