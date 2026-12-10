@@ -3,8 +3,8 @@ revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
-    "python_full_version < '3.15' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
+    "python_full_version < '3.15' and sys_platform == 'linux'",
     "python_full_version < '3.15' and sys_platform == 'win32'",
 ]
 supported-markers = [
@@ -184,8 +184,8 @@ dev = [
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.400" },
     { name = "ruff" },
     { name = "typed-d3dshot", extras = ["numpy"] },
-    { name = "types-keyboard" },
-    { name = "types-pyautogui" },
+    { name = "types-keyboard", specifier = "<0.13.2.20261122" },
+    { name = "types-pyautogui", specifier = "<0.9.3.20261122" },
     { name = "types-pyinstaller", specifier = ">=6.21.0.20260616" },
     { name = "types-pywin32", marker = "sys_platform == 'win32'", specifier = ">=306.0.0.20240130" },
 ]
@@ -795,20 +795,20 @@ numpy = [
 
 [[package]]
 name = "types-keyboard"
-version = "0.13.2.20261122"
+version = "0.13.2.20260508"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7e/14/c2f2c91f517817721717e5656322c0acbf8b622b36f246cbc41d1f8f7f36/types_keyboard-0.13.2.20261122.tar.gz", hash = "sha256:28c62958c19773d3f1e033f917bf23145be16c326d517ae6dc94fba5af099801", size = 11198, upload-time = "2026-11-22T09:00:05.58Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2e/1b/349dfe00552b9106ec91a689fb06d0c61795837fa60f1dcc5362069b8ab5/types_keyboard-0.13.2.20260508.tar.gz", hash = "sha256:0a621ef06f4324ed1c23cc90e2500e12d7fc84256d736db9cbf668ba231333b3", size = 11010, upload-time = "2026-05-08T04:47:01.826Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5c/da/2f5d15cb57510d05732004467326c9a6d95e070c6eeb9c4b378e3fb00ed4/types_keyboard-0.13.2.20261122-py3-none-any.whl", hash = "sha256:83f361d19fd382fc11797f9843dacabe31e962e1fe9b97a90350c9c40e25b435", size = 11945, upload-time = "2026-11-22T09:00:04.849Z" },
+    { url = "https://files.pythonhosted.org/packages/64/31/508081076a5f0c09e485a4a434d762534313300960b6aaf2d0a43ebbe054/types_keyboard-0.13.2.20260508-py3-none-any.whl", hash = "sha256:cc4a3d29c90a9fc79c3f24047ce422ffbea2d2992d0d932277d4fc0974f34c0a", size = 11849, upload-time = "2026-05-08T04:47:00.79Z" },
 ]
 
 [[package]]
 name = "types-pyautogui"
-version = "0.9.3.20261122"
+version = "0.9.3.20260508"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f7/87/1d5ac453f95735340a0d250a9948942e7ccbfb07740ea99d59674b18c52e/types_pyautogui-0.9.3.20261122.tar.gz", hash = "sha256:55c573c6f92e208c6a714a41aee87155736a00ad0220e56285704e75fb9b2a7e", size = 9677, upload-time = "2026-11-22T09:01:29.901Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/4e/20b4198e7ee772787628d019746e608a21e53132128364bae1780d619a09/types_pyautogui-0.9.3.20260508.tar.gz", hash = "sha256:daf5ed106a907d93dfb4ebebaeebb94c2e93cea73e632f2be5ca68470a23c167", size = 9370, upload-time = "2026-05-08T04:53:06.196Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/71/6bef27dc1e94bc589ab5d5dd611fd2147394c2b62bf3f3b807ccb8ae6e22/types_pyautogui-0.9.3.20261122-py3-none-any.whl", hash = "sha256:8443d4bde6c703b761028a5942d5c90fedde2f50c8b93562b5502ce225e6f465", size = 9049, upload-time = "2026-11-22T09:01:29.137Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/e8/3348830999dba77e81ec063416a313b645babc326a01c77295090a44eee0/types_pyautogui-0.9.3.20260508-py3-none-any.whl", hash = "sha256:c6c083cc8a30dd4b60e91d133bf10dcc3893c738078310b28daea05427bd7143", size = 8988, upload-time = "2026-05-08T04:53:05.163Z" },
 ]
 
 [[package]]

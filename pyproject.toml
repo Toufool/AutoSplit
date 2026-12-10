@@ -51,8 +51,9 @@ dev = [
   { include-group = "formatters" },
   #
   # Types
-  "types-PyAutoGUI",
-  "types-keyboard",
+  # 20261122 uses `_typeshed.FloatInt`, not yet known by pyright
+  "types-PyAutoGUI <0.9.3.20261122",
+  "types-keyboard <0.13.2.20261122",
   "types-pyinstaller >=6.21.0.20260616", # types to check for Splash screen support
   "types-pywin32 >=306.0.0.20240130; sys_platform == 'win32'",
   #
