@@ -27,7 +27,8 @@ if ($Env:GITHUB_EXCLUDE_BUILD_NUMBER -eq $true -or $versionBumped) {
   $BUILD_NUMBER = ''
 }
 else {
-  $BUILD_NUMBER = Get-Date -Format yyMMddHHmm
+  # UTC, so runners in different time zones agree
+  $BUILD_NUMBER = Get-Date -AsUTC -Format yyMMddHHmm
 }
 $GITHUB_REPOSITORY = $Env:GITHUB_HEAD_REPOSITORY
 if (-not $GITHUB_REPOSITORY) {
