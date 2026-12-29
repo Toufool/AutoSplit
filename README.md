@@ -42,7 +42,7 @@ To understand how to use AutoSplit and how it works in-depth, please read the [t
 ### Compatibility
 
 - Windows 10 and 11.
-- Wine 10.1+ or 11.3+ ([very limited](#wine-limitations))
+- Wine 10.1+ or 11.3+ ([limited w/ extra setup](#wine-limitations))
   - Useful if you want to use Desktop version of LiveSplit on Linux
 - Linux
   - Should work on Ubuntu 24.04+ (glibc 2.39) (tested on Kubuntu 26.04)
