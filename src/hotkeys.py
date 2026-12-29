@@ -19,9 +19,7 @@ if sys.platform == "linux":
     from io import BufferedWriter
 
     # types-keyboard has no stubs for `_nixcommon`
-    from keyboard import (
-        _nixcommon,  # noqa: PLC2701 # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
-    )
+    from keyboard import _nixcommon  # noqa: PLC2701 # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
 
     def __patch_keyboard_own_uinput():
         """Make keyboard stop listening to the uinput "Virtual Keyboard" it creates to send keys."""
