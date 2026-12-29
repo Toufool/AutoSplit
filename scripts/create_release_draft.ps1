@@ -118,4 +118,4 @@ gh release create $Tag @assets `
   --draft `
   --target $Target `
   --title $Tag `
-  --notes "# Changes`n$($changes -join "`n")`n`n$generatedFooter`n`n$assetGuide"
+  --notes "# What's Changed`n$($changes -join "`n")`n`n$generatedFooter`n`n$assetGuide"
