@@ -39,14 +39,15 @@ $unusedFiles = @(
 )
 # Keep the desktop platforms. Wayland is kept for users who set QT_QPA_PLATFORM=wayland themselves.
 # Offscreen is kept for headless runs from source, such as UI screenshots.
-$unusedFiles += (Get-ChildItem "$qtDir/plugins/platforms" |
-    Where-Object Name -NotIn 'qwindows.dll', 'libqxcb.so', 'libqwayland.so', 'qoffscreen.dll', 'libqoffscreen.so'
-).FullName
+# ForEach-Object, not .FullName: once already removed, that would add $null, which Get-Item rejects.
+$unusedFiles += @(Get-ChildItem "$qtDir/plugins/platforms" |
+    Where-Object Name -NotIn 'qwindows.dll', 'libqxcb.so', 'libqwayland.so', 'qoffscreen.dll', 'libqoffscreen.so' |
+    ForEach-Object FullName)
 # Images are read and written with OpenCV, not Qt.
 # Keep .ico for the window icon, and SVG for the system icon themes.
-$unusedFiles += (Get-ChildItem "$qtDir/plugins/imageformats" |
-    Where-Object Name -NotIn 'qico.dll', 'qsvg.dll', 'libqico.so', 'libqsvg.so'
-).FullName
+$unusedFiles += @(Get-ChildItem "$qtDir/plugins/imageformats" |
+    Where-Object Name -NotIn 'qico.dll', 'qsvg.dll', 'libqico.so', 'libqsvg.so' |
+    ForEach-Object FullName)
 
 $removed = Get-Item $unusedFiles -ErrorAction Ignore
 if ($removed) {
