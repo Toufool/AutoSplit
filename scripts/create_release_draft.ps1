@@ -90,7 +90,12 @@ $changes = foreach ($commit in $commits) {
     $lines = @($lines | Select-Object -Skip 1 | Where-Object { $_ })
     $title = "$($lines[0]) ($($Matches.pr))"
   }
-  $author = if ($commit.author.login) { "@$($commit.author.login)" } else { $commit.commit.author.name }
+  # The maintainer is in every release, only credit other authors
+  $author = switch ($commit.author.login) {
+    'Avasam' { ''; break }
+    { $_ } { " by @$_" }
+    default { " by $($commit.commit.author.name)" }
+  }
   # Drop bot trailers (autofix-ci), keep human co-authors.
   # Drop horizontal rules, they would split the list.
   $body = (
@@ -98,7 +103,9 @@ $changes = foreach ($commit in $commits) {
       Select-Object -Skip 1 |
       Where-Object { $_ -notmatch '^[\w-]+-by: .*\[bot\]' -and $_ -notmatch '^\s*---+\s*$' }
   ) -join "`n"
-  "* $title by $author in $($commit.sha)"
+  # A pull request reference already links to the change, the SHA is only for direct commits
+  if ($title -notmatch '\(#\d+\)$') { $title += " ($($commit.sha))" }
+  "* $title$author"
   if ($body.Trim()) { $body.Trim("`n") -replace '(?m)^(?=.)', '  ' }
 }
 
