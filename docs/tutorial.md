@@ -130,6 +130,7 @@ Select the Video Capture Device that you wanna use if selecting the `Video Captu
 #### Default Pause Time
 
 - Time in seconds that the program stops comparison after a split if there is no custom Pause Time set for that image. Useful for if you have two of the same split images in a row and want to avoid double-splitting. Also useful for reducing CPU usage.
+- This pause is also always used after a manual Split, Skip or Undo (from the GUI buttons, hotkey, or LiveSplit Integration), to avoid the current split image matching immediately. "Previous Image" and "Next Image" don't pause.
 
 #### Dummy splits when undoing / skipping
 
