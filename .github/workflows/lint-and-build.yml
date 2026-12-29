@@ -235,9 +235,9 @@ jobs:
         with:
           subject-path: dist/*
       - name: Create or update the draft release
-        run: >-
-          scripts/create_release_draft.ps1
-            -Tag $Env:TAG
-            -Target $Env:GITHUB_SHA
-            -AssetsPath dist
+        run: |
+          scripts/create_release_draft.ps1 `
+            -Tag $Env:TAG `
+            -Target $Env:GITHUB_SHA `
+            -AssetsPath dist `
             -IncludePythonVersionTag:$([bool]$Env:INCLUDE_PYTHON_VERSION_TAG)
