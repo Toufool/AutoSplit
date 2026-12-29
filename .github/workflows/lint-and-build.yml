@@ -109,6 +109,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     outputs:
       AUTOSPLIT_VERSION: ${{ steps.artifact_vars.outputs.AUTOSPLIT_VERSION }}
+      IS_RELEASE: ${{ steps.artifact_vars.outputs.IS_RELEASE }}
     strategy:
       fail-fast: false
       matrix:
@@ -166,6 +167,9 @@ jobs:
         run: | # This also serves as a sanity check for imports
           $Env:AUTOSPLIT_VERSION=uv run python -c "import utils; print(utils.AUTOSPLIT_VERSION)"
           echo "AUTOSPLIT_VERSION=$Env:AUTOSPLIT_VERSION" >> $Env:GITHUB_OUTPUT
+          # A release build is one without a build number (version bump on push, or excludeBuildNumber)
+          $buildNumber = uv run python -c "from gen.build_vars import AUTOSPLIT_BUILD_NUMBER; print(AUTOSPLIT_BUILD_NUMBER)"
+          echo "IS_RELEASE=$("$(-not $buildNumber)".ToLower())" >> $Env:GITHUB_OUTPUT
           echo "OS=$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)" >> $Env:GITHUB_OUTPUT
       - name: Upload Build Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -188,34 +192,52 @@ jobs:
             build/AutoSplit*/*.html
           if-no-files-found: error
 
-  Merge-Build-Artifacts:
-    needs: Build
-    runs-on: ubuntu-slim
-    steps:
-      - name: Merge all executables into a single artifact
-        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: AutoSplit v${{ needs.Build.outputs.AUTOSPLIT_VERSION }}
-          # Only the executables, not the per-OS build logs. Keep the individual downloads
-          pattern: AutoSplit v*
-
-  Release-Template:
+  Release-Draft:
     needs: [Setup, Build]
+    # Release builds only: a version bump pushed to main, or a manual run with excludeBuildNumber.
+    # Manual runs from another branch are allowed, to test this flow. The draft then targets that
+    # branch's commit, until a run from main updates it.
+    if: >-
+      needs.Build.outputs.IS_RELEASE == 'true'
+      && github.event_name != 'pull_request'
     runs-on: ubuntu-slim
+    permissions:
+      contents: write # Create and edit the draft release
+      # Build provenance attestation
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    concurrency:
+      # Don't let two runs for the same version race to create duplicate drafts
+      group: ${{ github.workflow }}-release-draft-v${{ needs.Build.outputs.AUTOSPLIT_VERSION }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.Build.outputs.AUTOSPLIT_VERSION }}
+      INCLUDE_PYTHON_VERSION_TAG: ${{ needs.Setup.outputs.include-python-version-tag }}
     steps:
-      - name: Annotate release template URL
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Download executables
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # The executables, not the build logs
+          pattern: AutoSplit v*
+          path: dist
+          merge-multiple: true
+      # Signed SLSA build provenance, so downloads can be verified with
+      # `gh attestation verify <file> --repo Toufool/AutoSplit`.
+      # Done here rather than in Build, so that only this job can sign.
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create or update the draft release
         run: |
-          $version = "v${{ needs.Build.outputs.AUTOSPLIT_VERSION }}"
-          $pythonBullet = if ('${{ needs.Setup.outputs.include-python-version-tag }}') {
-            "- Python: This is the Python version bundled with AutoSplit. Try the newer version, it should be functionally identical, with a marginal performance boost. If you have any issue with it, please [report it here](https://github.com/Toufool/AutoSplit/issues) or on the Discord server and use an older Python version in the mean time."
-          }
-          else { '' }
-          $body = [uri]::EscapeDataString(((@'
-          # Which Asset should I download?
-
-          {{PYTHON}}
-          - `arm64` vs `x64`: [Check your Processor Platform Architecture](https://www.checkadevice.com/tests/system/) (note that `x86_64`==`x64` and `aarch64`==`arm64`). If you're still unsure, `x64` will work either way. `arm64` should be more efficient.
-          - WineCompat: This is for running the Windows executable under Wine on Linux
-          '@).Replace('{{PYTHON}}', $pythonBullet).Trim() -replace "`n", ''))
-          # ^ Removing newline from template because GitHub will actually decode %0A
-          echo "::notice::${{ github.server_url }}/${{ github.repository }}/releases/new?target=main&tag=$version&title=$version&body=$body"
+          scripts/create_release_draft.ps1 `
+            -Tag $Env:TAG `
+            -Target $Env:GITHUB_SHA `
+            -AssetsPath dist `
+            -IncludePythonVersionTag:$([bool]$Env:INCLUDE_PYTHON_VERSION_TAG)
