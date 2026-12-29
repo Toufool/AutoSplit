@@ -49,8 +49,11 @@ $unusedFiles += @(Get-ChildItem "$qtDir/plugins/imageformats" |
     Where-Object Name -NotIn 'qico.dll', 'qsvg.dll', 'libqico.so', 'libqsvg.so' |
     ForEach-Object FullName)
 
-$removed = Get-Item $unusedFiles -ErrorAction Ignore
-if ($removed) {
-  Write-Output "Removing unused files from $sitePackages"
-  $removed | Remove-Item -Recurse -Force
+$toRemove = Get-Item $unusedFiles -ErrorAction Ignore
+if ($toRemove) {
+  Write-Output "Removing unused files from ${sitePackages}:"
+  foreach ($item in $toRemove) {
+    Write-Output "  $([System.IO.Path]::GetRelativePath($sitePackages, $item.FullName))"
+    Remove-Item $item -Recurse -Force
+  }
 }
