@@ -15,37 +15,8 @@
     <p>It can be used in tandem with any speedrun timer that accepts hotkeys
       (LiveSplit, WSplit, etc.), and can be integrated with LiveSplit.</p>
   </description>
-  <categories>
-    <category>Utility</category>
-    <category>Graphics</category>
-    <category>GameTool</category>
-    <category>ImageProcessing</category>
-    <category>OCR</category>
-    <category>Qt</category>
-  </categories>
-  <keywords>
-    <keyword>speedrunning</keyword>
-    <keyword>split</keyword>
-    <keyword>autosplitter</keyword>
-    <keyword>timer</keyword>
-    <keyword>image</keyword>
-    <keyword>comparison</keyword>
-    <keyword>console</keyword>
-    <keyword>pc</keyword>
-    <keyword>gaming</keyword>
-    <keyword>python</keyword>
-    <keyword>speedruncom</keyword>
-    <keyword>livesplit</keyword>
-    <keyword>livesplitone</keyword>
-    <keyword>molok</keyword>
-    <keyword>llanfai</keyword>
-    <keyword>urn</keyword>
-    <keyword>libresplit</keyword>
-    <keyword>chronode</keyword>
-    <keyword>seedsplit</keyword>
-    <keyword>opensplit</keyword>
-    <keyword>openspeedrun</keyword>
-  </keywords>
+  <!-- <categories> come from the desktop file -->
+  <!-- <keywords> come from the desktop file -->
   <url type="homepage">https://github.com/Toufool/AutoSplit</url>
   <url type="bugtracker">https://github.com/Toufool/AutoSplit/issues</url>
   <url type="help">https://github.com/Toufool/AutoSplit/blob/main/docs/tutorial.md</url>
@@ -53,12 +24,12 @@
   <url type="contact">https://discord.gg/Qcbxv9y</url>
   <url type="vcs-browser">https://github.com/Toufool/AutoSplit</url>
   <url type="contribute">https://github.com/Toufool/AutoSplit/blob/main/docs/CONTRIBUTING.md</url>
-  <launchable type="desktop-id">AutoSplit.desktop</launchable>
+  <launchable type="desktop-id">io.github.Toufool.AutoSplit.desktop</launchable>
   <releases>
     <!--
+      The current <release> (with its <url type="details">) is inserted by scripts/build.ps1
       https://www.freedesktop.org/software/appstream/docs/sect-Metadata-Releases.html#tag-release-url
     -->
-    <url type="details">https://github.com/Toufool/AutoSplit/releases</url>
   </releases>
   <recommends>
     <control>keyboard</control>
@@ -68,21 +39,18 @@
     <control>console</control>
   </supports>
   <project_license>GPL-3.0-only</project_license>
-  <developer id="io.github.Toufool">
-    <name>Toufool</name>
-  </developer>
-  <developer id="io.github.Faschz">
-    <name>Toufool</name>
-  </developer>
-  <developer id="io.github.Avasam">
-    <name>Avasam</name>
+  <!-- Only one <developer> is allowed, and its id must be lowercase -->
+  <developer id="io.github.toufool">
+    <name>Toufool, Faschz, Avasam</name>
   </developer>
   <screenshots>
-    <screenshot type="default" environment="windows10:dark">
-      <image source="https://raw.githubusercontent.com/Toufool/AutoSplit/refs/heads/main/docs/example.gif" />
+    <screenshot type="default" environment="windows">
+      <caption>Splitting a speedrun with AutoSplit</caption>
+      <image>https://raw.githubusercontent.com/Toufool/AutoSplit/refs/heads/main/docs/example.gif</image>
     </screenshot>
-    <screenshot environment="windows10:light">
-      <image source="https://raw.githubusercontent.com/Toufool/AutoSplit/refs/heads/main/docs/mask_example_image.gif" />
+    <screenshot environment="windows">
+      <caption>Capture region compared to a masked split image</caption>
+      <image>https://raw.githubusercontent.com/Toufool/AutoSplit/refs/heads/main/docs/mask_example_image.png</image>
     </screenshot>
   </screenshots>
   <!-- https://hughsie.github.io/oars/ -->

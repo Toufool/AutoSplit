@@ -35,6 +35,8 @@ if ($IsLinux) {
       $packages = @(
         # For running tests headless on CI
         ($Env:GITHUB_JOB ? 'xvfb' : $null),
+        # For appimagetool to validate the AppStream metadata (skipped when appstreamcli is missing)
+        'appstream',
         # Required by pymonctl at import
         'x11-xserver-utils',
         # For splash screen

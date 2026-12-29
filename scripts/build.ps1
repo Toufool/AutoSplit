@@ -113,7 +113,10 @@ try {
     ###
     # Create AppImage
     ###
-    Copy-Item res/AutoSplit.desktop build/AppDir/AutoSplit.desktop
+    # Top-level for appimagetool, usr/share/applications for AppStream
+    New-Item -ItemType Directory -Path build/AppDir/usr/share/applications -Force | Out-Null
+    Copy-Item 'res/io.github.Toufool.AutoSplit.desktop' 'build/AppDir/io.github.Toufool.AutoSplit.desktop'
+    Copy-Item 'res/io.github.Toufool.AutoSplit.desktop' 'build/AppDir/usr/share/applications/io.github.Toufool.AutoSplit.desktop'
     # Icon as PNG (freedesktop doesn't support .ico), converted from res/icon.ico.
     # Not splash.png, which uses hard transparency for the Tcl/Tk splash.
     New-Item -ItemType Directory -Path build/AppDir/usr/share/icons/hicolor/256x256/apps -Force | Out-Null
@@ -122,10 +125,31 @@ try {
     Copy-Item build/AppDir/AutoSplit.png build/AppDir/usr/share/icons/hicolor/256x256/apps/AutoSplit.png
     $date = Get-Date -Format 'yyyy-MM-dd'
 
+    # A production build: a GitHub build with a clean version number (no build number)
+    $isRelease = $Env:GITHUB_REPOSITORY -and -not $buildNumber
+
+    # Dev builds aren't published releases: link their commit (if built on CI), there's no tag.
+    # https://www.freedesktop.org/software/appstream/docs/sect-Metadata-Releases.html#tag-releases
+    if ($isRelease) {
+      $releaseType = 'stable'
+      $releaseUrl = "$Env:GITHUB_SERVER_URL/$Env:GITHUB_REPOSITORY/releases/tag/v$version"
+    }
+    else {
+      $releaseType = 'snapshot'
+      # On a pull request, GITHUB_SHA is the merge commit, which GitHub still shows on the base repository
+      $releaseUrl = if ($Env:GITHUB_SHA) { "$Env:GITHUB_SERVER_URL/$Env:GITHUB_REPOSITORY/commit/$Env:GITHUB_SHA" }
+    }
+    $releaseUrlTag = if ($releaseUrl) { "`n      <url type=`"details`">$releaseUrl</url>" }
+    $release = @"
+    <release version="$version" date="$date" type="$releaseType">$releaseUrlTag
+    </release>
+"@
+    # appimagetool only looks for usr/share/metainfo/<desktop file basename>.appdata.xml,
+    # then validates the whole AppDir with appstreamcli (if installed), failing on any warning.
     New-Item -ItemType Directory -Path build/AppDir/usr/share/metainfo -Force | Out-Null
-    (Get-Content 'res/AutoSplit.metainfo.xml' -Raw) `
-      -replace '(<releases>)', "`$1`n    <release version=`"$version`" date=`"$date`" />" |
-      Set-Content 'build/AppDir/usr/share/metainfo/io.github.Toufool.AutoSplit.metainfo.xml' -NoNewline
+    (Get-Content 'res/io.github.Toufool.AutoSplit.metainfo.xml' -Raw) `
+      -replace '(<releases>)', "`$1`n$release" |
+      Set-Content 'build/AppDir/usr/share/metainfo/io.github.Toufool.AutoSplit.appdata.xml' -NoNewline
 
     if (Test-Path dist) { Remove-Item dist -Recurse -Force }
     New-Item -ItemType Directory -Path dist | Out-Null
@@ -135,16 +159,24 @@ try {
     # - https://github.com/AppImage/appimage.github.io#:~:text=Standard%20nomenclature
     $appImageName = "AutoSplit-$version$buildNumber$pythonVersionTag-$arch.AppImage"
     $arguments = @('build/AppDir', "dist/$appImageName")
-    # Skip update information (and the zsync file it generates) unless this is a production build:
-    # a GitHub build with a clean version number (no build number)
-    if ($Env:GITHUB_REPOSITORY -and -not $buildNumber) {
+    # Skip update information (and the zsync file it generates) unless this is a production build
+    if ($isRelease) {
       $owner, $repo = $Env:GITHUB_REPOSITORY -split '/'
       # Update information
       # https://docs.appimage.org/packaging-guide/optional/updates.html#using-appimagetool
       # https://github.com/AppImage/AppImageSpec/blob/master/draft.md#github-releases
       $arguments += @('-u', "gh-releases-zsync|$owner|$repo|latest|AutoSplit-*-$arch.AppImage.zsync")
     }
-    & 'scripts/appimagetool.AppImage' @arguments
+    # appstreamcli checks that URLs and screenshots are reachable. Skip that for dev builds:
+    # a screenshot added in a pull request isn't on main yet, and local builds can be offline.
+    if (-not $isRelease) { $Env:AS_VALIDATE_NONET = 1 }
+    try {
+      & 'scripts/appimagetool.AppImage' @arguments
+    }
+    finally {
+      # Don't leak into the calling session
+      Remove-Item Env:AS_VALIDATE_NONET -ErrorAction Ignore
+    }
 
     # appimagetool writes the .zsync file to the working directory (repo root) as the AppImage
     # basename, not next to the AppImage. Move it into dist/.
