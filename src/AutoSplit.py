@@ -94,7 +94,7 @@ import signal
 from collections.abc import Callable
 from time import time
 from types import FunctionType
-from typing import TYPE_CHECKING, NoReturn, cast, override
+from typing import TYPE_CHECKING, Literal, NoReturn, cast, override
 
 import cv2
 import numpy as np
@@ -224,6 +224,13 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         self.pause_after_manual_split = False
         """Set by a manual split/skip/undo, so comparison waits for the default pause time."""
         self.run_start_time = 0.0
+        self.start_group_starts_timer = False
+        """
+        Set when a dummy Start Image started the run without starting the timer.
+        The first group of Split Images (up to the first non-dummy one) starts it instead.
+        """
+        self.timer_start_pending = False
+        """Whether the first group of Split Images still has to start the timer."""
         self.start_image: AutoSplitImage | None = None
         self.reset_images: list[AutoSplitImage] = []
         self.split_images: list[AutoSplitImage] = []
@@ -624,6 +631,7 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
                 send_command(self, "start")
 
             self.start_image_status_value_label.setText("started")
+            self.start_group_starts_timer = self.start_image.check_flag(DUMMY_FLAG)
             self.start_auto_splitter()
 
     # update x, y, width, height when spinbox values are changed
@@ -778,6 +786,8 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             return
 
         if not navigate_image_only:
+            # Sent before moving on, as it depends on the group being skipped
+            self.__send_split_command("skip")
             for group in self.split_groups:
                 if self.split_image_number in group:
                     self.split_image_number = group[-1] + 1
@@ -791,8 +801,21 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
             # so it can't immediately match and double split.
             # There is no image the split can be attributed to, so use the default pause time.
             self.pause_after_manual_split = True
-        if not navigate_image_only:
-            send_command(self, "skip")
+
+    def __send_split_command(self, command: Literal["split", "pause", "skip"]):
+        """
+        Send `command` for the current Split Image's group.
+
+        When a dummy Start Image started the run, the first group starts the timer instead.
+        Once the timer is started, that group has no matching split in the timer,
+        so it sends nothing. This keeps the timer in sync when undoing back into that group.
+        """
+        if self.start_group_starts_timer and self.split_image_number in self.split_groups[0]:
+            if self.timer_start_pending:
+                self.timer_start_pending = False
+                send_command(self, "start")
+            return
+        send_command(self, command)
 
     def pause(self):
         # TODO: add what to do when you hit pause hotkey, if this even needs to be done
@@ -810,10 +833,12 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
     def start_auto_splitter(self):
         # If the auto splitter is already running or the button is disabled,
         # don't emit the signal to start it.
-        if (  # fmt: skip
-            self.is_running
-            or (not self.start_auto_splitter_button.isEnabled() and not self.is_auto_controlled)
-        ):
+        if self.is_running:
+            # The timer was started externally (ie: from LiveSplit or the split hotkey)
+            # before the Split Images meant to start it were matched.
+            self.timer_start_pending = False
+            return
+        if not self.start_auto_splitter_button.isEnabled() and not self.is_auto_controlled:
             return
 
         start_label = self.start_image_status_value_label.text()
@@ -871,6 +896,8 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
                 current_group = []
                 self.split_groups.append(current_group)
 
+        # Before running, so a timer started externally during the Start Image pause is kept
+        self.timer_start_pending = self.start_group_starts_timer
         self.is_running = True
         self.gui_changes_on_start()
 
@@ -933,7 +960,9 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
                 self.waiting_for_split_delay = False
 
                 # if {p} flag hit pause key, otherwise hit split hotkey
-                send_command(self, "pause" if self.split_image.check_flag(PAUSE_FLAG) else "split")
+                self.__send_split_command(
+                    "pause" if self.split_image.check_flag(PAUSE_FLAG) else "split"
+                )
 
             # if loop check box is checked and its the last split, go to first split.
             # else go to the next split image.
@@ -942,6 +971,8 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
                 and self.split_image_number == number_of_split_images - 1
             ):
                 self.split_image_number = 0
+                # Like the Start Image would, the first group starts the timer again
+                self.timer_start_pending = self.start_group_starts_timer
             else:
                 self.split_image_number += 1
 
@@ -1099,6 +1130,9 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
         QApplication.processEvents()
 
     def gui_changes_on_reset(self, *, safe_to_reload_images: bool = False):
+        # Every run ends here. The next run is only started by a dummy Start Image if it says so.
+        self.start_group_starts_timer = False
+        self.timer_start_pending = False
         self.start_auto_splitter_button.setText("Start Auto Splitter")
         self.image_loop_value_label.setText("N/A")
         self.current_split_image.clear()

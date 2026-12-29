@@ -204,6 +204,8 @@ You can have one or more images with the keyword `reset` in their name. AutoSpli
 
 The Start Image is similar to the Reset Image. You can only have one Start Image with the keyword `start_auto_splitter`. The pause time is the amount of seconds AutoSplit will wait before starting comparisons of the first split image. Delay times will be used to delay starting your timer after the threshold is met.
 
+If the Start Image has the `{d}` dummy flag, it starts AutoSplit without starting your timer. Your first split image without the dummy flag will then start your timer instead of splitting. This is useful when a game's start moment can only be recognized after an earlier screen. For example: `000a_FileSelect_start_auto_splitter_(0.95)_{d}.png` then `000b_FileSelect_(0.95)_[10].png`. Starting the timer yourself (from LiveSplit or the split hotkey) before that image is matched works too, AutoSplit will then move on to the next split image without splitting. Skipping that image also starts your timer.
+
 ### Text Recognition / Optical Character Recognition (OCR) ⚠️EXPERIMENTAL⚠️
 
 You can use text recognition as an alternative comparison method.
