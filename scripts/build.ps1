@@ -35,6 +35,8 @@ try {
     '--windowed',
     '--optimize=2', # Remove asserts and docstrings for smaller build
     '--additional-hooks-dir=Pyinstaller/hooks',
+    # Already removed by remove_unused_files.ps1, excluded again to be safe
+    '--exclude-module=PySide6.QtNetwork',
     "--add-data=pyproject.toml$([System.IO.Path]::PathSeparator).",
     '--icon=res/icon.ico')
   # Don't UPX compress if trying to be Wine Compatible, or on Linux (handled manually below)
@@ -93,6 +95,9 @@ VSVersionInfo(
       # Apply a symbol-table strip to the executable and shared libs (not recommended for Windows)
       '--strip')
   }
+
+  # Again, in case a package was reinstalled or upgraded since install.ps1
+  & 'scripts/remove_unused_files.ps1'
 
   Write-Output "pyinstaller $($arguments -join ' ')"
   & uv run --active pyinstaller @arguments
