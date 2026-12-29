@@ -409,12 +409,6 @@
        </layout>
       </widget>
       <widget class="QWidget" name="center_panel" native="true">
-       <property name="maximumSize">
-        <size>
-         <width>324</width>
-         <height>16777215</height>
-        </size>
-       </property>
        <layout class="QVBoxLayout" name="center_layout">
         <property name="spacing">
          <number>2</number>
@@ -464,14 +458,14 @@
          </widget>
         </item>
         <item>
-         <widget class="QLabel" name="live_image">
-          <property name="minimumSize">
-           <size>
-            <width>320</width>
-            <height>240</height>
-           </size>
+         <widget class="PreviewLabel" name="live_image">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+            <horstretch>0</horstretch>
+            <verstretch>1</verstretch>
+           </sizepolicy>
           </property>
-          <property name="maximumSize">
+          <property name="minimumSize">
            <size>
             <width>320</width>
             <height>240</height>
@@ -500,7 +494,7 @@
           </property>
          </widget>
         </item>
-        <item>
+        <item alignment="Qt::AlignmentFlag::AlignHCenter">
          <widget class="QGroupBox" name="similarity_viewer_groupbox">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Preferred" vsizetype="Minimum">
@@ -510,13 +504,13 @@
           </property>
           <property name="minimumSize">
            <size>
-            <width>0</width>
+            <width>320</width>
             <height>84</height>
            </size>
           </property>
           <property name="maximumSize">
            <size>
-            <width>16777215</width>
+            <width>320</width>
             <height>84</height>
            </size>
           </property>
@@ -779,12 +773,6 @@
        </layout>
       </widget>
       <widget class="QWidget" name="right_panel" native="true">
-       <property name="maximumSize">
-        <size>
-         <width>324</width>
-         <height>16777215</height>
-        </size>
-       </property>
        <layout class="QVBoxLayout" name="right_layout">
         <property name="spacing">
          <number>2</number>
@@ -908,14 +896,14 @@
          </widget>
         </item>
         <item>
-         <widget class="QLabel" name="current_split_image">
-          <property name="minimumSize">
-           <size>
-            <width>320</width>
-            <height>240</height>
-           </size>
+         <widget class="PreviewLabel" name="current_split_image">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+            <horstretch>0</horstretch>
+            <verstretch>1</verstretch>
+           </sizepolicy>
           </property>
-          <property name="maximumSize">
+          <property name="minimumSize">
            <size>
             <width>320</width>
             <height>240</height>
@@ -990,6 +978,12 @@
            </item>
            <item row="1" column="0">
             <widget class="QWidget" name="start_image_status_row" native="true">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Preferred" vsizetype="Maximum">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
              <layout class="QHBoxLayout" name="start_image_status_layout" stretch="0,1">
               <property name="spacing">
                <number>4</number>
@@ -1142,6 +1136,19 @@
            </item>
           </layout>
          </widget>
+        </item>
+        <item>
+         <spacer name="right_spacer">
+          <property name="orientation">
+           <enum>Qt::Orientation::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
         </item>
        </layout>
       </widget>
@@ -1418,6 +1425,11 @@ ClickableLabel:hover { background-color: palette(midlight); }</string>
    <class>ClickableLabel</class>
    <extends>QLabel</extends>
    <header>log_capture</header>
+  </customwidget>
+  <customwidget>
+   <class>PreviewLabel</class>
+   <extends>QLabel</extends>
+   <header>preview_label</header>
   </customwidget>
  </customwidgets>
  <tabstops>
