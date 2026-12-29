@@ -56,9 +56,34 @@ try {
   }
   if ($IsWindows) {
     $arch = "$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)".ToLower()
+    $name = "AutoSplit-$version$buildNumber$pythonVersionTag-$arch$(if ($WineCompat) {'-WineCompat'} else {''})"
+
+    # Windows version resource, shown in file Properties > Details and Task Manager.
+    # Numeric versions only hold 4 parts of up to 65535: no build number.
+    # Leading numeric release segment (`2.4.0b1` -> `2.4.0`) padded to 4 parts: `2, 4, 0, 0`
+    $numericVersion = ((($version -replace '^([\d.]+).*', '$1') -split '\.') + @(0, 0, 0, 0) |
+        Select-Object -First 4) -join ', '
+    New-Item -ItemType Directory -Path build -Force | Out-Null
+    @"
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=($numericVersion), prodvers=($numericVersion)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('FileDescription', 'AutoSplit'),
+      StringStruct('FileVersion', '$version$buildNumber'),
+      StringStruct('OriginalFilename', '$name.exe'),
+      StringStruct('ProductName', 'AutoSplit'),
+      StringStruct('ProductVersion', '$version'),
+    ])]),
+    VarFileInfo([VarStruct('Translation', [0x0409, 1200])]),
+  ],
+)
+"@ | Set-Content build/version_info.txt
+
     $arguments += @(
       '--onefile',
-      "--name=AutoSplit-$version$buildNumber$pythonVersionTag-$arch$(if ($WineCompat) {'-WineCompat'} else {''})"
+      "--name=$name",
+      '--version-file=build/version_info.txt'
     )
   }
   else {
