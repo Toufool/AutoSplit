@@ -30,9 +30,6 @@ TIMESTAMP_FORMAT = "%H:%M:%S.%f"
 3 digits are trimmed off at format time to leave milliseconds."""
 
 EXCLUDED_SUBSTRINGS = (
-    # False-positive: `keyboard` prints this on first import even when the user IS in the `input`
-    # group. A proper check is already done and shown through `error_messages.linux_groups()`.
-    "You must be in the 'input' group to access global events",
     # Harmless: DirectWrite can't load bitmap fonts (ie: 8514oem at 120 DPI),
     # so Qt falls back to the next font.
     "DirectWrite: CreateFontFaceFromHDC() failed",

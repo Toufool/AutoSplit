@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Literal, TypeGuard, cast
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, Literal, Protocol, TypeGuard, cast
 
 import keyboard
 import pyautogui
@@ -13,8 +13,70 @@ import error_messages
 from utils import fire_and_forget, flatten, is_digit, try_input_device_access
 
 if sys.platform == "linux":
+    import fcntl
     import grp
     import os
+    from io import BufferedWriter
+
+    # types-keyboard has no stubs for `_nixcommon`
+    from keyboard import (
+        _nixcommon,  # noqa: PLC2701 # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
+    )
+
+    def __patch_keyboard_own_uinput():
+        """Make keyboard stop listening to the uinput "Virtual Keyboard" it creates to send keys."""
+        # keyboard listens to every keyboard device listed in `/proc/bus/input/devices`,
+        # including the uinput "Virtual Keyboard" it just created to send keys.
+        # Opening that one races udev granting access to the `input` group:
+        # - When keyboard loses, it prints a misleading "must be in the 'input' group" error,
+        #   then calls the `exit()` builtin, which doesn't exist in PyInstaller builds (no `site`).
+        # - When keyboard wins, AutoSplit reads back the keys it sends.
+        # Skipping that device fixes both, and makes reading back sent keys never happen.
+
+        # `UI_GET_SYSNAME(len)` from `linux/uinput.h`: `_IOC(_IOC_READ, UINPUT_IOCTL_BASE, 44, len)`
+        ui_get_sysname_length = 64
+        ui_get_sysname = 0x80000000 | ui_get_sysname_length << 16 | ord("U") << 8 | 44
+        # `/dev/input/event*` nodes of the uinput devices keyboard created
+        own_uinput_event_paths = set[str]()
+
+        class EventDevice(Protocol):
+            path: str
+
+        original_make_uinput = cast(
+            "Callable[[], BufferedWriter]",
+            _nixcommon.make_uinput,  # pyright: ignore[reportUnknownMemberType]
+        )
+        original_list_devices_from_proc = cast(
+            "Callable[[str], Iterable[EventDevice]]",
+            _nixcommon.list_devices_from_proc,  # pyright: ignore[reportUnknownMemberType]
+        )
+
+        def make_uinput():
+            uinput = original_make_uinput()
+            sysname = (
+                fcntl
+                .ioctl(uinput, ui_get_sysname, bytes(ui_get_sysname_length))
+                .rstrip(b"\0")
+                .decode()
+            )
+            own_uinput_event_paths.update(
+                f"/dev/input/{node}"
+                for node in os.listdir(f"/sys/devices/virtual/input/{sysname}")
+                if node.startswith("event")
+            )
+            return uinput
+
+        def list_devices_from_proc(type_name: str):
+            return (
+                device
+                for device in original_list_devices_from_proc(type_name)
+                if device.path not in own_uinput_event_paths
+            )
+
+        _nixcommon.make_uinput = make_uinput
+        _nixcommon.list_devices_from_proc = list_devices_from_proc
+
+    __patch_keyboard_own_uinput()
 
     groups = {grp.getgrgid(group).gr_name for group in os.getgroups()}
     KEYBOARD_GROUPS_ISSUE = not {"input", "tty"}.issubset(groups)
