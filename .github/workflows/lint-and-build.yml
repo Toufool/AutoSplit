@@ -201,6 +201,10 @@ jobs:
     runs-on: ubuntu-slim
     permissions:
       contents: write # Create and edit the draft release
+      # Build provenance attestation
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     concurrency:
       # Don't let two runs for the same version race to create duplicate drafts
       group: ${{ github.workflow }}-release-draft-v${{ needs.Build.outputs.AUTOSPLIT_VERSION }}
@@ -221,6 +225,13 @@ jobs:
           pattern: AutoSplit v*
           path: dist
           merge-multiple: true
+      # Signed SLSA build provenance, so downloads can be verified with
+      # `gh attestation verify <file> --repo Toufool/AutoSplit`.
+      # Done here rather than in Build, so that only this job can sign.
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Create or update the draft release
         run: >-
           scripts/create_release_draft.ps1
