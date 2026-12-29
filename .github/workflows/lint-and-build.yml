@@ -194,10 +194,12 @@ jobs:
 
   Release-Draft:
     needs: [Setup, Build]
-    # Only release builds of the default branch. Never pull requests (merge refs aren't the default branch)
+    # Release builds only: a version bump pushed to main, or a manual run with excludeBuildNumber.
+    # Manual runs from another branch are allowed, to test this flow. The draft then targets that
+    # branch's commit, until a run from main updates it.
     if: >-
       needs.Build.outputs.IS_RELEASE == 'true'
-      && github.ref_name == github.event.repository.default_branch
+      && github.event_name != 'pull_request'
     runs-on: ubuntu-slim
     permissions:
       contents: write # Create and edit the draft release
