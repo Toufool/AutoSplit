@@ -5,11 +5,16 @@
 Creates the draft GitHub release for a version, with its executables attached.
 
 .DESCRIPTION
-Run by CI on release builds. Needs an authenticated `gh` (GH_TOKEN), and GH_REPO when not run from a clone of the target repository.
+Run by CI on release builds. Needs an authenticated `gh` (GH_TOKEN), and GH_REPO when not run from a
+clone of the target repository.
 
-A new draft lists every commit since the previous release with its full message, direct commits included, followed by GitHub's generated new contributors and full changelog link, then a guide on which asset to download.
+A new draft lists every commit since the previous release with its full message, direct commits
+included, followed by GitHub's generated new contributors and full changelog link, then a guide on
+which asset to download.
 
-If a draft already exists for that version (re-run after a fix), its notes are kept, since they may have been edited by hand, but its executables are replaced and its target is moved. Delete the draft first to regenerate the notes.
+If a draft already exists for that version (re-run after a fix), its notes are kept, since they may
+have been edited by hand, but its executables are replaced and its target is moved. Delete the draft
+first to regenerate the notes.
 
 Fails if a release for that version is already published.
 #>
@@ -113,4 +118,4 @@ gh release create $Tag @assets `
   --draft `
   --target $Target `
   --title $Tag `
-  --notes "# Changes`n$($changes -join "`n")`n`n$generatedFooter`n`n$assetGuide"
+  --notes "# What's Changed`n$($changes -join "`n")`n`n$generatedFooter`n`n$assetGuide"
