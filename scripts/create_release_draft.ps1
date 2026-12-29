@@ -35,8 +35,16 @@ $PSNativeCommandUseErrorActionPreference = $true
 $assets = (Get-ChildItem $AssetsPath -File).FullName
 if (-not $assets) { throw "No assets to attach in $AssetsPath" }
 
-# Drafts have no git tag yet, gh still finds them by tag name
-$release = try { gh release view $Tag --json isDraft, assets | ConvertFrom-Json } catch { $null }
+# Drafts have no git tag yet, gh still finds them by tag name.
+# Only "not found" means there is no draft yet. Any other failure must stop here,
+# or a second draft gets created next to the hand-edited one.
+$PSNativeCommandUseErrorActionPreference = $false
+# Quoted: an unquoted `isDraft, assets` is a PowerShell array, passed to gh as 2 arguments
+$releaseJson = gh release view $Tag --json 'isDraft,assets' 2>&1
+$PSNativeCommandUseErrorActionPreference = $true
+$release = if ($LASTEXITCODE -eq 0) { $releaseJson | ConvertFrom-Json }
+elseif ("$releaseJson" -match 'release not found') { $null }
+else { throw "gh release view $Tag failed: $releaseJson" }
 
 if ($release -and -not $release.isDraft) {
   throw "Release $Tag is already published. Bump the version to make a new release."
@@ -53,7 +61,7 @@ if ($release) {
 }
 
 $pythonBullet = if ($IncludePythonVersionTag) {
-  "- Python: This is the Python version bundled with AutoSplit. Try the newer version, it should be functionally identical, with a marginal performance boost. If you have any issue with it, please [report it here](/../../issues) or on the Discord server and use an older Python version in the mean time.`n"
+  "- Python: This is the Python version bundled with AutoSplit. Try the newer version, it should be functionally identical, with a marginal performance boost. If you have any issue with it, please [report it here](/../../issues) or on the Discord server and use an older Python version in the meantime.`n"
 }
 else { '' }
 $assetGuide = @'
