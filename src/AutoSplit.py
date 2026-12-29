@@ -972,6 +972,20 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
 
         start = time()
         while True:
+            # Refresh button states before the manual split pause below: they guard
+            # undo/skip pressed during that pause, so they must match the current image.
+            # If its the last split image and last loop number, disable the next image button
+            # If its the first split image, disable the undo split and previous image buttons
+            self.next_image_button.setEnabled(self.split_image_number != number_of_split_images - 1)
+            self.previous_image_button.setEnabled(self.split_image_number != 0)
+            if not self.is_auto_controlled:
+                # If its the last non-dummy split image and last loop number,
+                # disable the skip split button
+                self.skip_split_button.setEnabled(
+                    dummy_splits_array[self.split_image_number :].count(False) > 1
+                )
+                self.undo_split_button.setEnabled(self.split_image_number != 0)
+
             if self.pause_after_manual_split:
                 self.pause_after_manual_split = False
                 if self.__pause_loop(self.settings_dict["default_pause_time"], "None (Paused)."):
@@ -994,18 +1008,6 @@ class AutoSplit(QMainWindow, design.Ui_MainWindow):
 
             # show live highest similarity if the checkbox is checked
             self.table_current_image_highest_label.setText(decimal(self.highest_similarity))
-
-            # If its the last split image and last loop number, disable the next image button
-            # If its the first split image, disable the undo split and previous image buttons
-            self.next_image_button.setEnabled(self.split_image_number != number_of_split_images - 1)
-            self.previous_image_button.setEnabled(self.split_image_number != 0)
-            if not self.is_auto_controlled:
-                # If its the last non-dummy split image and last loop number,
-                # disable the skip split button
-                self.skip_split_button.setEnabled(
-                    dummy_splits_array[self.split_image_number :].count(False) > 1
-                )
-                self.undo_split_button.setEnabled(self.split_image_number != 0)
             QApplication.processEvents()
 
             # Limit the number of time the comparison runs to reduce cpu usage
