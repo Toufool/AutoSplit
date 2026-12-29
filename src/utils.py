@@ -178,7 +178,14 @@ def is_valid_hwnd(hwnd: int):
     if not hwnd:
         return False
     if sys.platform == "win32":
-        return bool(win32gui.IsWindow(hwnd) and win32gui.GetWindowText(hwnd))
+        return bool(
+            win32gui.IsWindow(hwnd)
+            and win32gui.GetWindowText(hwnd)
+            # The Desktop ("Program Manager") has a title, but isn't a program's window.
+            # Windows Graphics Capture can't capture it either.
+            # TODO: mhammond/pywin32#1446: Use win32gui.GetShellWindow once available
+            and hwnd != ctypes.windll.user32.GetShellWindow()
+        )
     return True
 
 
